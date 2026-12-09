@@ -342,8 +342,8 @@ def _load_macho(data: bytes) -> list[Binary]:
             slice_data = data[offset:offset + size]
             try:
                 loaded = _load_macho_thin(slice_data)
-            except FormatError:
-                raise FormatError(f"fat Mach-O slice {index} is not a valid Mach-O")
+            except FormatError as exc:
+                raise FormatError(f"fat Mach-O slice {index} is not a valid Mach-O") from exc
             # _load_macho_thin returns a single Binary; wrap defensively.
             if isinstance(loaded, list):
                 slices.extend(loaded)

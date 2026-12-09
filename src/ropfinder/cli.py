@@ -24,8 +24,8 @@ _BAD_BYTE_CHARS = frozenset("0123456789abcdef")
 def _parse_number(text: str, what: str = "number") -> int:
     try:
         return int(text, 0)
-    except ValueError:
-        raise ValueError(f"{what} must be a number, got {text!r}")
+    except ValueError as exc:
+        raise ValueError(f"{what} must be a number, got {text!r}") from exc
 
 
 def _parse_badbytes(text: str) -> set[int]:
