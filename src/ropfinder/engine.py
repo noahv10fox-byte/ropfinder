@@ -37,6 +37,11 @@ _X86_GPRS = frozenset(
     ["rax", "rbx", "rcx", "rdx", "rsi", "rdi", "rbp", "rsp", "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15", "eax", "ebx", "ecx", "edx", "esi", "edi", "ebp", "esp", "r8d", "r9d", "r10d", "r11d", "r12d", "r13d", "r14d", "r15d", "ax", "bx", "cx", "dx", "si", "di", "bp", "sp", "r8w", "r9w", "r10w", "r11w", "r12w", "r13w", "r14w", "r15w"]
 )
 
+_ARM_REGS = frozenset(
+    {"r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12",
+     "r13", "r14", "r15", "sp", "lr", "pc", "ip", "fp", "sl", "sb"}
+)
+
 # 15 is the longest x86 instruction. A run of depth instructions is never longer
 # than depth * 15 bytes, so --depth counts instructions only and never cuts a
 # gadget because of its byte length.
@@ -83,13 +88,13 @@ def _x86_is_end(mnemonic: str, operands: str) -> bool:
 def _arm_is_end(mnemonic: str, operands: str) -> bool:
     """True when the instruction writes the program counter."""
     base = mnemonic.split(".")[0]
-    if base == "bx":
-        return True
-    if base == "blx":
-        return operands.strip().startswith("r")  # blx reg, not blx <fixed address>
-    if base in ("pop", "ldm", "ldmia", "ldmdb"):
+    if base.startswith(("bx", "blx")):
+        return operands.strip().lower() in _ARM_REGS
+    if base.startswith(("pop", "ldm")):
         return re.search(r"(^|[\s,{])pc([\s,}!]|$)", operands, re.IGNORECASE) is not None
-    return base in ("ldr", "ldrd", "mov", "movs") and operands.split(",")[0].strip().lower() == "pc"
+    if base.startswith(("ldr", "mov")):
+        return operands.split(",")[0].strip().lower() == "pc"
+    return False
 
 
 def _arm64_is_end(mnemonic: str, operands: str) -> bool:
@@ -162,6 +167,8 @@ def scan(binary: Binary, depth: int = 6, thumb: bool = False) -> list[Gadget]:
     """Return every gadget in every executable segment of a binary."""
     if depth < 1 or depth > 64:
         raise ValueError("depth must be between 1 and 64")
+    if thumb and binary.arch != "arm":
+        raise ValueError("thumb mode is only valid for 32-bit ARM")
     spec = ArchSpec(binary.arch, binary.endian, thumb)
     decoder = make_disassembler(spec)
     gadgets: list[Gadget] = []

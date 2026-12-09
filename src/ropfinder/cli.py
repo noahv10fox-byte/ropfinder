@@ -143,7 +143,7 @@ def _apply_filters(gadgets, only, exclude, badbytes, address_range, args):
     return gadgets
 
 
-def main(argv: list[str] | None = None) -> int:
+def _main(argv: list[str] | None = None) -> int:
     parser = _build_parser()
     args = parser.parse_args(argv)
     if sum((args.json, args.csv, args.count)) > 1:
@@ -211,6 +211,17 @@ def main(argv: list[str] | None = None) -> int:
         print(f"ropfinder: {len(gadgets)} gadgets in {binary.fmt} {binary.arch}",
               file=sys.stderr)
     return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    try:
+        return _main(argv)
+    except BrokenPipeError:
+        try:
+            sys.stdout.close()
+        except BrokenPipeError:
+            pass
+        return 0
 
 
 if __name__ == "__main__":

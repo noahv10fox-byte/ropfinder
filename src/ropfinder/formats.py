@@ -317,6 +317,8 @@ def make_raw(data: bytes, arch: str, base: int = 0) -> Binary:
     """Wrap a code blob with no header. The user names the architecture."""
     if arch not in _ARCH_BITS:
         raise FormatError(f"unknown architecture {arch!r}")
+    if isinstance(base, bool) or not isinstance(base, int):
+        raise FormatError("raw base address must be an integer")
     if base < 0:
         raise FormatError("raw base address must not be negative")
     if not data:
