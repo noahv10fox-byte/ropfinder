@@ -359,8 +359,8 @@ def _load_macho(data: bytes) -> list[Binary]:
     return [_load_macho_thin(data)]
 
 
-def load(path: str) -> Binary:
-    """Read a file and return its Binary."""
+def load(path: str) -> list[Binary]:
+    """Read a file and return its Binary objects (more than one for fat Mach-O)."""
     try:
         with open(path, "rb") as handle:
             size = handle.seek(0, 2)
@@ -370,6 +370,8 @@ def load(path: str) -> Binary:
             data = handle.read()
     except OSError as exc:
         raise FormatError(f"cannot read {path}: {exc}") from exc
+    except MemoryError as exc:
+        raise FormatError("file is too large to load into memory") from exc
 
     fmt = detect(data)
     try:

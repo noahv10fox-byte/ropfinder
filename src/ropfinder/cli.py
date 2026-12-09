@@ -83,6 +83,8 @@ def _build_parser() -> argparse.ArgumentParser:
                         help="drop gadgets that end in a syscall, int or iret family instruction")
     parser.add_argument("--unique", action="store_true",
                         help="keep one copy of each distinct gadget text")
+    parser.add_argument("--limit", type=int, metavar="N",
+                        help="print at most N gadgets after filtering")
     parser.add_argument("--json", action="store_true", help="write JSON")
     parser.add_argument("--csv", action="store_true", help="write CSV")
     parser.add_argument("--count", action="store_true", help="print only the gadget count")
@@ -150,6 +152,8 @@ def _main(argv: list[str] | None = None) -> int:
         parser.error("choose one of --json, --csv or --count")
     if args.depth < 1 or args.depth > 64:
         parser.error("--depth must be between 1 and 64")
+    if args.limit is not None and args.limit < 0:
+        parser.error("--limit must not be negative")
     if args.base is not None:
         try:
             base = _parse_number(args.base, "--base")
@@ -185,6 +189,8 @@ def _main(argv: list[str] | None = None) -> int:
         all_gadgets.extend(gadgets)
     all_gadgets.sort(key=lambda gadget: gadget.vaddr)
     all_gadgets = _apply_filters(all_gadgets, only, exclude, badbytes, address_range, args)
+    if args.limit is not None:
+        all_gadgets = all_gadgets[:args.limit]
 
     # Width: use the widest binary.
     max_bits = max((b.bits for b in binaries), default=32)
