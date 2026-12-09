@@ -35,6 +35,7 @@ class Binary:
     endian: str
     segments: list[Segment] = field(default_factory=list)
     data: bytes = b""
+    thumb: bool = False
 
 
 _ELF_MACHINES = {3: "x86", 40: "arm", 62: "x86_64", 183: "arm64"}
@@ -165,7 +166,7 @@ def _load_elf(data: bytes) -> Binary:
 
     if not segments:
         raise FormatError("ELF file has no executable section or segment")
-    return Binary("ELF", arch, bits, endian, segments, data)
+    return [Binary("ELF", arch, bits, endian, segments, data)]
 
 
 def _load_pe(data: bytes) -> Binary:
@@ -226,14 +227,12 @@ def _load_pe(data: bytes) -> Binary:
 
     if not segments:
         raise FormatError("PE file has no executable section")
-    return Binary("PE", arch, bits, "little", segments, data)
+    return [Binary("PE", arch, bits, "little", segments, data)]
 
 
-def _load_macho(data: bytes) -> Binary:
+def _load_macho_thin(data: bytes) -> Binary:
     if len(data) < 28:
         raise FormatError("Mach-O file is truncated")
-    if data[:4] in _FAT_MAGICS:
-        raise FormatError("universal (fat) Mach-O is not supported; extract a slice with lipo")
     magic = _MACHO_MAGICS.get(data[:4])
     if magic is None:
         raise FormatError("not a Mach-O file")
@@ -262,6 +261,7 @@ def _load_macho(data: bytes) -> Binary:
         raise FormatError("Mach-O file has too many load commands")
 
     segments: list[Segment] = []
+    thread_pc: int | None = None
     for _ in range(command_count):
         if cursor + 8 > end_commands:
             raise FormatError("Mach-O load commands are truncated")
@@ -276,6 +276,13 @@ def _load_macho(data: bytes) -> Binary:
         elif bits == 32 and command == _LC_SEGMENT:
             vmaddr, _, fileoff, filesize = struct.unpack_from(prefix + "IIII", data, cursor + 24)
             initprot = struct.unpack_from(prefix + "I", data, cursor + 44)[0]
+        elif bits == 32 and command == 0x5:  # LC_UNIXTHREAD
+            # ARM thread state: pc is the 16th register word (r0..r12, sp, lr, pc).
+            flavor = struct.unpack_from(prefix + "I", data, cursor + 8)[0]
+            if flavor == 1 and cursor + 8 + 8 + 17 * 4 <= cursor + size:
+                thread_pc = struct.unpack_from(prefix + "I", data, cursor + 8 + 8 + 15 * 4)[0]
+            cursor += size
+            continue
         else:
             cursor += size
             continue
@@ -286,7 +293,66 @@ def _load_macho(data: bytes) -> Binary:
 
     if not segments:
         raise FormatError("Mach-O file has no executable segment")
-    return Binary("Mach-O", arch, bits, endian, segments, data)
+
+    # Thumb auto-detection for 32-bit ARM: Thumb-only cores or a thread PC
+    # whose low bit is set (standard ARM/Thumb interworking signal).
+    thumb = False
+    if arch == "arm":
+        cpsubtype = cputype & 0xFF  # low 8 bits hold the subtype
+        # CPU_SUBTYPE_ARM_V7M == 10, V7EM == 16 are Thumb-only cores.
+        if cpsubtype in (10, 16):
+            thumb = True
+        if thread_pc is not None and (thread_pc & 1):
+            thumb = True
+
+    return Binary("Mach-O", arch, bits, endian, segments, data, thumb=thumb)
+
+
+def _load_macho(data: bytes) -> list[Binary]:
+    if len(data) < 28:
+        raise FormatError("Mach-O file is truncated")
+    if data[:4] in _FAT_MAGICS:
+        # Universal (fat) Mach-O: parse the fat header and load each slice.
+        if data[:4] == b"\xca\xfe\xba\xbf":
+            fat64 = True
+        else:
+            fat64 = False
+        if len(data) < 8:
+            raise FormatError("fat Mach-O header is truncated")
+        nfat = struct.unpack(">I", data[4:8])[0]
+        if nfat == 0 or nfat > 32:
+            raise FormatError("fat Mach-O has an invalid number of slices")
+        cursor = 8
+        slices: list[Binary] = []
+        for index in range(nfat):
+            if fat64:
+                if cursor + 32 > len(data):
+                    raise FormatError("fat Mach-O slice table is truncated")
+                _cputype, _cpsubtype = struct.unpack_from(">II", data, cursor)
+                offset, size = struct.unpack_from(">QQ", data, cursor + 8)
+                _align, _reserved = struct.unpack_from(">II", data, cursor + 24)
+                cursor += 32
+            else:
+                if cursor + 20 > len(data):
+                    raise FormatError("fat Mach-O slice table is truncated")
+                _cputype, _cpsubtype, offset, size, _align = struct.unpack_from(">IIIII", data, cursor)
+                cursor += 20
+            if offset + size > len(data) or size == 0:
+                raise FormatError(f"fat Mach-O slice {index} points outside the file")
+            slice_data = data[offset:offset + size]
+            try:
+                loaded = _load_macho_thin(slice_data)
+            except FormatError:
+                raise FormatError(f"fat Mach-O slice {index} is not a valid Mach-O")
+            # _load_macho_thin returns a single Binary; wrap defensively.
+            if isinstance(loaded, list):
+                slices.extend(loaded)
+            else:
+                slices.append(loaded)
+        if not slices:
+            raise FormatError("fat Mach-O has no usable slices")
+        return slices
+    return [_load_macho_thin(data)]
 
 
 def load(path: str) -> Binary:

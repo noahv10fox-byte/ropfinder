@@ -117,7 +117,7 @@ def _load(args, parser: argparse.ArgumentParser):
         parser.error(str(exc))
     except OSError as exc:
         raise FormatError(f"cannot read {args.file}: {exc}") from exc
-    return make_raw(data, args.arch, base)
+    return [make_raw(data, args.arch, base)]
 
 
 def _apply_filters(gadgets, only, exclude, badbytes, address_range, args):
@@ -163,53 +163,75 @@ def _main(argv: list[str] | None = None) -> int:
         exclude = re.compile(args.exclude, re.IGNORECASE) if args.exclude else None
         badbytes = _parse_badbytes(args.badbytes) if args.badbytes else None
         address_range = _parse_range(args.address_range) if args.address_range else None
-        binary = _load(args, parser)
+        binaries = _load(args, parser)
     except (ValueError, re.error) as exc:
         parser.error(str(exc))
     except FormatError as exc:
         print(f"ropfinder: {exc}", file=sys.stderr)
         return 2
 
-    if args.thumb and binary.arch != "arm":
+    if args.thumb and any(b.arch != "arm" for b in binaries):
         parser.error("--thumb only works with 32-bit ARM")
 
-    gadgets = scan(binary, depth=args.depth, thumb=args.thumb)
-    gadgets.sort(key=lambda gadget: gadget.vaddr)
-    gadgets = _apply_filters(gadgets, only, exclude, badbytes, address_range, args)
+    # Determine thumb mode per binary.
+    all_gadgets = []
+    slice_counts: list[int] = []
+    for binary in binaries:
+        use_thumb = args.thumb or binary.thumb
+        if use_thumb and binary.arch != "arm":
+            use_thumb = False
+        gadgets = scan(binary, depth=args.depth, thumb=use_thumb)
+        slice_counts.append(len(gadgets))
+        all_gadgets.extend(gadgets)
+    all_gadgets.sort(key=lambda gadget: gadget.vaddr)
+    all_gadgets = _apply_filters(all_gadgets, only, exclude, badbytes, address_range, args)
 
-    width = 16 if binary.bits == 64 else 8
+    # Width: use the widest binary.
+    max_bits = max((b.bits for b in binaries), default=32)
+    width = 16 if max_bits == 64 else 8
+    primary = binaries[0]
     if args.count:
-        print(len(gadgets))
+        print(len(all_gadgets))
         return 0
     if args.json:
         payload = {
             "file": args.file,
-            "format": binary.fmt,
-            "arch": binary.arch,
-            "bits": binary.bits,
-            "count": len(gadgets),
+            "format": primary.fmt,
+            "arch": primary.arch if len(binaries) == 1 else "universal",
+            "bits": primary.bits,
+            "count": len(all_gadgets),
             "gadgets": [
                 {"vaddr": f"0x{g.vaddr:0{width}x}", "bytes": g.code.hex(), "gadget": g.text}
-                for g in gadgets
+                for g in all_gadgets
             ],
         }
+        if len(binaries) > 1:
+            payload["slices"] = [
+                {"arch": b.arch, "bits": b.bits, "count": slice_counts[i]}
+                for i, b in enumerate(binaries)
+            ]
         print(json.dumps(payload, indent=2))
         return 0
     if args.csv:
         buffer = io.StringIO()
         writer = csv.writer(buffer)
         writer.writerow(["vaddr", "bytes", "gadget"])
-        for gadget in gadgets:
+        for gadget in all_gadgets:
             writer.writerow([f"0x{gadget.vaddr:0{width}x}", gadget.code.hex(), gadget.text])
         sys.stdout.write(buffer.getvalue())
         return 0
 
-    if gadgets:
+    if all_gadgets:
         sys.stdout.write("\n".join(
-            f"0x{gadget.vaddr:0{width}x} : {gadget.text}" for gadget in gadgets) + "\n")
+            f"0x{gadget.vaddr:0{width}x} : {gadget.text}" for gadget in all_gadgets) + "\n")
     if not args.quiet:
-        print(f"ropfinder: {len(gadgets)} gadgets in {binary.fmt} {binary.arch}",
-              file=sys.stderr)
+        if len(binaries) == 1:
+            print(f"ropfinder: {len(all_gadgets)} gadgets in {primary.fmt} {primary.arch}",
+                  file=sys.stderr)
+        else:
+            summary = ", ".join(f"{b.arch}={slice_counts[i]}" for i, b in enumerate(binaries))
+            print(f"ropfinder: {len(all_gadgets)} gadgets in {primary.fmt} universal ({summary})",
+                  file=sys.stderr)
     return 0
 
 

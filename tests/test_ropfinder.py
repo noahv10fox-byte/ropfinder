@@ -285,10 +285,10 @@ def test_truncated_elf(capsys, tmp_path):
     assert "truncated" in capsys.readouterr().err
 
 
-def test_fat_macho(capsys, tmp_path):
+def test_fat_macho_invalid(capsys, tmp_path):
     path = write(tmp_path, "fat.macho", b"\xca\xfe\xba\xbe" + b"\x00" * 64)
     assert main([str(path)]) == 2
-    assert "universal (fat)" in capsys.readouterr().err
+    assert "invalid number of slices" in capsys.readouterr().err
 
 
 def test_module_entry_point(capsys, tmp_path):

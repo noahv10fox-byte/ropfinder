@@ -45,8 +45,8 @@ accept no liability for misuse.
 
 ## Features
 
-- **Formats:** ELF 32/64, PE 32/64, Mach-O (thin) 32/64, and headerless code
-  blobs with `--raw`.
+- **Formats:** ELF 32/64, PE 32/64, Mach-O (thin and universal/fat) 32/64,
+  and headerless code blobs with `--raw`.
 - **Architectures:** x86, x86-64, ARM (ARM and Thumb), ARM64. Capstone 5 does
   the decoding.
 - **Gadget endings:** `ret`, `retf`, `iret`, `jmp reg`, `call reg`,
@@ -152,12 +152,12 @@ JSON output has this shape:
 | --- | --- | --- | --- |
 | ELF | 32, 64 | x86, ARM, ARM64, x86-64 | Uses section headers, then program headers |
 | PE | 32, 64 | x86, x86-64, ARM64 | Addresses include the image base |
-| Mach-O | 32, 64 | x86, ARM, x86-64, ARM64 | Thin files only |
+| Mach-O | 32, 64 | x86, ARM, x86-64, ARM64 | Thin and universal (fat) files; Thumb auto-detected for ARM |
 | raw | 32, 64 | x86, ARM, ARM64, x86-64 | You supply the arch and base |
 
-Not supported: universal (fat) Mach-O, PE ARM/Thumb images, MIPS, PowerPC,
-RISC-V, and mixed ARM/Thumb code. The tool stops with a clear error instead of
-printing wrong results.
+Not supported: PE ARM/Thumb images, MIPS, PowerPC, RISC-V, and mixed
+ARM/Thumb code. The tool stops with a clear error instead of printing wrong
+results.
 
 ## Benchmark
 
@@ -208,8 +208,9 @@ different runs on the same file give the same output.
   90 bytes long (15 bytes per instruction is the x86 maximum), so no long
   gadget is dropped because of its size.
 - No decompiler, no debug symbols, no string analysis.
-- Thumb mode is a flag, not auto-detected. Mixed ARM/Thumb binaries are not
-  handled.
+- Thumb mode is auto-detected for Mach-O ARM binaries (Thumb-only cores and
+  a Thumb entry point); `--thumb` still forces it. Mixed ARM/Thumb code in
+  one file is not handled.
 - Speed is linear in the code size. A very large binary takes tens of seconds.
 
 ## Development
