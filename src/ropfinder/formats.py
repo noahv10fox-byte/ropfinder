@@ -75,6 +75,8 @@ def _check_table(data: bytes, offset: int, count: int, entry_size: int, what: st
     """Raise FormatError unless a table of count entries fits inside the file."""
     if count <= 0:
         raise FormatError(f"{what} is empty")
+    if entry_size <= 0:
+        raise FormatError(f"{what} entry size is invalid")
     end = offset + count * entry_size
     if offset < 0 or end > len(data):
         raise FormatError(f"{what} is truncated")
@@ -130,6 +132,8 @@ def _load_elf(data: bytes) -> Binary:
             if shoff + shentsize > len(data):
                 raise FormatError("ELF section header table is truncated")
             shnum = struct.unpack_from(sh_format, data, shoff)[5]
+        if shnum > 0xFFFF:
+            raise FormatError("ELF file has too many sections")
         if shnum:
             _check_table(data, shoff, shnum, shentsize, "ELF section header table")
             for index in range(shnum):
@@ -190,6 +194,10 @@ def _load_pe(data: bytes) -> Binary:
         raise FormatError(f"bad PE optional header magic 0x{magic:04x}")
     if _ARCH_BITS[arch] != bits:
         raise FormatError("PE machine and optional header disagree on 32/64 bits")
+    if bits == 64 and optional_size < 240:
+        raise FormatError("PE optional header is too small")
+    if bits == 32 and optional_size < 224:
+        raise FormatError("PE optional header is too small")
     if bits == 64:
         image_base = struct.unpack_from("<Q", data, optional + 24)[0]
     else:
@@ -248,6 +256,9 @@ def _load_macho(data: bytes) -> Binary:
     if end_commands > len(data):
         raise FormatError("Mach-O load commands are truncated")
 
+    if command_count > 0x10000:
+        raise FormatError("Mach-O file has too many load commands")
+
     segments: list[Segment] = []
     for _ in range(command_count):
         if cursor + 8 > end_commands:
@@ -276,10 +287,17 @@ def _load_macho(data: bytes) -> Binary:
     return Binary("Mach-O", arch, bits, endian, segments, data)
 
 
+_MAX_FILE_SIZE = 512 * 1024 * 1024  # 512 MiB
+
+
 def load(path: str) -> Binary:
     """Read a file and return its Binary."""
     try:
         with open(path, "rb") as handle:
+            size = handle.seek(0, 2)
+            if size > _MAX_FILE_SIZE:
+                raise FormatError(f"file is too large ({size} bytes); limit is {_MAX_FILE_SIZE}")
+            handle.seek(0)
             data = handle.read()
     except OSError as exc:
         raise FormatError(f"cannot read {path}: {exc}") from exc
@@ -299,6 +317,10 @@ def make_raw(data: bytes, arch: str, base: int = 0) -> Binary:
     """Wrap a code blob with no header. The user names the architecture."""
     if arch not in _ARCH_BITS:
         raise FormatError(f"unknown architecture {arch!r}")
+    if base < 0:
+        raise FormatError("raw base address must not be negative")
     if not data:
         raise FormatError("raw input is empty")
+    if len(data) > _MAX_FILE_SIZE:
+        raise FormatError(f"file is too large ({len(data)} bytes); limit is {_MAX_FILE_SIZE}")
     return Binary("raw", arch, _ARCH_BITS[arch], "little", [Segment(base, 0, len(data))], data)

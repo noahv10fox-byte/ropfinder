@@ -315,3 +315,61 @@ def test_count_conflicts_with_json(tmp_path):
     path = write(tmp_path, "sample.elf", make_elf(X64, "x86_64"))
     with pytest.raises(SystemExit):
         main([str(path), "--count", "--json"])
+
+def test_negative_base_rejected(tmp_path):
+    path = write(tmp_path, "code.bin", X64)
+    with pytest.raises(SystemExit):
+        main([str(path), "--raw", "--arch", "x86_64", "--base", "-1"])
+
+
+def test_bad_range_rejected(tmp_path):
+    path = write(tmp_path, "sample.elf", make_elf(X64, "x86_64"))
+    with pytest.raises(SystemExit):
+        main([str(path), "--range", "bad"])
+
+
+def test_reversed_range_rejected(tmp_path):
+    path = write(tmp_path, "sample.elf", make_elf(X64, "x86_64"))
+    with pytest.raises(SystemExit):
+        main([str(path), "--range", "0x2000-0x1000"])
+
+
+def test_empty_raw_rejected(capsys, tmp_path):
+    path = write(tmp_path, "empty.bin", b"")
+    assert main([str(path), "--raw", "--arch", "x86_64"]) == 2
+    assert "empty" in capsys.readouterr().err.lower()
+
+
+def test_depth_bounds_rejected(tmp_path):
+    path = write(tmp_path, "sample.elf", make_elf(X64, "x86_64"))
+    with pytest.raises(SystemExit):
+        main([str(path), "--depth", "0"])
+    with pytest.raises(SystemExit):
+        main([str(path), "--depth", "65"])
+
+
+def test_badbytes_rejected(tmp_path):
+    path = write(tmp_path, "sample.elf", make_elf(X64, "x86_64"))
+    with pytest.raises(SystemExit):
+        main([str(path), "--badbytes", "zz"])
+
+
+def test_elf_too_many_sections_rejected(capsys, tmp_path):
+    blob = bytearray(make_elf(X64, "x86_64"))
+    # Force e_shnum to 0 and set shdr[0].sh_size to a huge value.
+    struct.pack_into("<H", blob, 60, 0)  # e_shnum
+    shoff = struct.unpack_from("<Q", blob, 40)[0]
+    struct.pack_into("<Q", blob, shoff + 32, 0x20000)  # sh_size of section 0
+    path = write(tmp_path, "many.elf", bytes(blob))
+    assert main([str(path)]) == 2
+    err = capsys.readouterr().err
+    assert "too many sections" in err
+
+
+def test_arm64_retaa_gadget(capsys, tmp_path):
+    # retaa is 0xd65f0bff
+    code = bytes.fromhex("ff0b5fd6")
+    path = write(tmp_path, "ret.elf", make_elf(code, "arm64"))
+    assert main([str(path), "-q"]) == 0
+    gadgets = gadget_lines(capsys)
+    assert any("retaa" in g for g in gadgets)

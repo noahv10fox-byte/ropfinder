@@ -7,6 +7,7 @@ does not open a socket.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 from capstone import (
@@ -87,12 +88,12 @@ def _arm_is_end(mnemonic: str, operands: str) -> bool:
     if base == "blx":
         return operands.strip().startswith("r")  # blx reg, not blx <fixed address>
     if base in ("pop", "ldm", "ldmia", "ldmdb"):
-        return "pc" in operands  # pc appears in the register list
-    return base in ("ldr", "ldrd", "mov", "movs") and operands.split(",")[0].strip() == "pc"
+        return re.search(r"(^|[\s,{])pc([\s,}!]|$)", operands, re.IGNORECASE) is not None
+    return base in ("ldr", "ldrd", "mov", "movs") and operands.split(",")[0].strip().lower() == "pc"
 
 
 def _arm64_is_end(mnemonic: str, operands: str) -> bool:
-    return mnemonic.split(".")[0] in ("ret", "br", "blr", "braa", "brab")
+    return mnemonic.split(".")[0] in ("ret", "br", "blr", "braa", "brab", "retaa", "retab", "eret")
 
 
 def make_disassembler(spec: ArchSpec) -> Cs:
@@ -126,6 +127,8 @@ def _iter_x86(code: bytes, base: int, decoder: Cs, depth: int):
     and the run stops at the first terminator, so the instruction count is the
     only limit on the length of a gadget.
     """
+    if depth < 1 or depth > 64:
+        raise ValueError("depth must be between 1 and 64")
     limit = depth * _MAX_X86_INSN
     disassemble = decoder.disasm_lite
     for start in range(len(code)):
@@ -139,6 +142,8 @@ def _iter_x86(code: bytes, base: int, decoder: Cs, depth: int):
 
 
 def _iter_fixed(code: bytes, base: int, decoder: Cs, depth: int, step: int, is_end):
+    if depth < 1 or depth > 64:
+        raise ValueError("depth must be between 1 and 64")
     disassemble = decoder.disasm_lite
     for start in range(0, len(code) - step + 1, step):
         chunk = code[start:start + depth * step]
@@ -155,6 +160,8 @@ def _iter_fixed(code: bytes, base: int, decoder: Cs, depth: int, step: int, is_e
 
 def scan(binary: Binary, depth: int = 6, thumb: bool = False) -> list[Gadget]:
     """Return every gadget in every executable segment of a binary."""
+    if depth < 1 or depth > 64:
+        raise ValueError("depth must be between 1 and 64")
     spec = ArchSpec(binary.arch, binary.endian, thumb)
     decoder = make_disassembler(spec)
     gadgets: list[Gadget] = []

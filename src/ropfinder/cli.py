@@ -46,10 +46,15 @@ def _parse_badbytes(text: str) -> set[int]:
 
 
 def _parse_range(text: str) -> tuple[int, int]:
-    parts = text.split("-")
-    if len(parts) != 2:
+    text = text.strip()
+    # Split on '-' that is a range separator (not a sign and not inside 0x).
+    match = re.match(r"^(0x[0-9a-fA-F]+|\d+)\s*-\s*(0x[0-9a-fA-F]+|\d+)$", text)
+    if not match:
         raise ValueError("range must be START-END, for example 0x1000-0x2000")
-    start, end = _parse_number(parts[0], "range start"), _parse_number(parts[1], "range end")
+    start = _parse_number(match.group(1), "range start")
+    end = _parse_number(match.group(2), "range end")
+    if start < 0 or end < 0:
+        raise ValueError("range addresses must not be negative")
     if start > end:
         raise ValueError("range start is greater than range end")
     return start, end
@@ -102,6 +107,11 @@ def _load(args, parser: argparse.ArgumentParser):
     try:
         base = _parse_number(args.base, "--base") if args.base is not None else 0
         with open(args.file, "rb") as handle:
+            handle.seek(0, 2)
+            size = handle.tell()
+            if size > 512 * 1024 * 1024:
+                raise FormatError(f"file is too large ({size} bytes); limit is 536870912")
+            handle.seek(0)
             data = handle.read()
     except ValueError as exc:
         parser.error(str(exc))
@@ -140,6 +150,13 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("choose one of --json, --csv or --count")
     if args.depth < 1 or args.depth > 64:
         parser.error("--depth must be between 1 and 64")
+    if args.base is not None:
+        try:
+            base = _parse_number(args.base, "--base")
+        except ValueError as exc:
+            parser.error(str(exc))
+        if base < 0:
+            parser.error("--base must not be negative")
 
     try:
         only = re.compile(args.only, re.IGNORECASE) if args.only else None
