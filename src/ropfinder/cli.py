@@ -166,7 +166,7 @@ def _main(argv: list[str] | None = None) -> int:
         binaries = _load(args, parser)
     except (ValueError, re.error) as exc:
         parser.error(str(exc))
-    except FormatError as exc:
+    except (FormatError, OSError) as exc:
         print(f"ropfinder: {exc}", file=sys.stderr)
         return 2
 

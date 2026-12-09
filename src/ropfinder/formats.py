@@ -65,6 +65,10 @@ _FAT_MAGICS = (b"\xca\xfe\xba\xbe", b"\xca\xfe\xba\xbf")
 
 def detect(data: bytes) -> str:
     """Return the format name for a byte string, or raise FormatError."""
+    if not data:
+        raise FormatError("file is empty")
+    if len(data) < 4:
+        raise FormatError("file is too small to be a supported binary")
     if data[:4] == b"\x7fELF":
         return "ELF"
     if data[:4] in _MACHO_MAGICS or data[:4] in _FAT_MAGICS:

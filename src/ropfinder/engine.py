@@ -194,6 +194,10 @@ def scan(binary: Binary, depth: int = 6, thumb: bool = False) -> list[Gadget]:
     decoder = make_disassembler(spec)
     gadgets: list[Gadget] = []
     for segment in binary.segments:
+        if segment.size <= 0:
+            continue
+        if segment.offset < 0 or segment.offset + segment.size > len(binary.data):
+            continue
         code = binary.data[segment.offset:segment.offset + segment.size]
         if spec.fixed_width:
             is_end = _arm64_is_end if spec.arch == "arm64" else _arm_is_end
