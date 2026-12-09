@@ -261,7 +261,7 @@ def test_elf_nobits_skipped(capsys, tmp_path):
     shoff = struct.unpack_from("<Q", blob, 40)[0]
     shentsize = 64
     text_sh = shoff + shentsize
-    struct.pack_into("<I", blob, text_sh, 8)
+    struct.pack_into("<I", blob, text_sh + 4, 8)  # sh_type = SHT_NOBITS
     path = write(tmp_path, "nobits.elf", bytes(blob))
     assert main([str(path)]) == 2
 
