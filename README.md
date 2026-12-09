@@ -13,6 +13,16 @@ $ ropfinder ./_speedups.cpython-310-x86_64-linux-gnu.so --only "^pop rdi ; ret$"
 0x00000000000012d2 : pop rdi ; ret
 ```
 
+## Demo
+
+A 43-second walkthrough of the tool on real binaries (ELF and PE, x86 and x86-64):
+
+<p align="center">
+  <video src="https://raw.githubusercontent.com/noahv10fox-byte/ropfinder/main/docs/showcase.mp4" controls width="100%"></video>
+</p>
+
+Direct link: [docs/showcase.mp4](https://raw.githubusercontent.com/noahv10fox-byte/ropfinder/main/docs/showcase.mp4).
+
 ## Scope note: read this first
 
 This is a **static analysis** tool. It does not attack anything.
@@ -47,16 +57,6 @@ accept no liability for misuse.
 - **Output:** plain text, JSON or CSV. Stable, script-friendly layout.
 - **Speed:** a 7.2 MB DLL takes about 5.4 s. A 54 KB file takes 0.1 s. See
   the benchmark below.
-
-## Demo
-
-A 43-second walkthrough of the tool on real binaries:
-
-<p align="center">
-  <video src="docs/showcase.mp4" controls width="100%"></video>
-</p>
-
-Or open the file directly: [docs/showcase.mp4](docs/showcase.mp4).
 
 ## Install
 
