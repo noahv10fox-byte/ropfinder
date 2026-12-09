@@ -1,0 +1,170 @@
+"""Gadget search.
+
+The engine decodes executable bytes with Capstone and keeps every instruction
+run that ends in a control-transfer instruction. It does not run the target and
+does not open a socket.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from capstone import (
+    CS_ARCH_ARM,
+    CS_ARCH_ARM64,
+    CS_ARCH_X86,
+    CS_MODE_32,
+    CS_MODE_64,
+    CS_MODE_ARM,
+    CS_MODE_BIG_ENDIAN,
+    CS_MODE_LITTLE_ENDIAN,
+    CS_MODE_THUMB,
+    Cs,
+)
+
+from .formats import Binary
+
+# Instructions that end a gadget but do not return or branch to a register.
+# The CLI uses the wider set for --nosys.
+SYSCALL_MNEMONICS = frozenset({"syscall", "sysenter", "sysret", "int", "iret", "iretd", "iretq"})
+_X86_END_MNEMONICS = SYSCALL_MNEMONICS - {"int"}
+
+# Capstone reports register names in lowercase. A branch needs a general
+# register of native, 32-bit or 16-bit width: 8-bit and rip/eip targets cannot
+# be encoded, so they are not listed.
+_X86_GPRS = frozenset(
+    """rax rbx rcx rdx rsi rdi rbp rsp r8 r9 r10 r11 r12 r13 r14 r15
+    eax ebx ecx edx esi edi ebp esp r8d r9d r10d r11d r12d r13d r14d r15d
+    ax bx cx dx si di bp sp r8w r9w r10w r11w r12w r13w r14w r15w""".split()
+)
+
+# 15 is the longest x86 instruction. A run of depth instructions is never longer
+# than depth * 15 bytes, so --depth counts instructions only and never cuts a
+# gadget because of its byte length.
+_MAX_X86_INSN = 15
+
+
+@dataclass(frozen=True)
+class Gadget:
+    """One gadget: address, machine bytes, text and last mnemonic."""
+
+    vaddr: int
+    code: bytes
+    text: str
+    last: str
+
+
+@dataclass
+class ArchSpec:
+    """How to disassemble one architecture."""
+
+    arch: str
+    endian: str = "little"
+    thumb: bool = False
+
+    @property
+    def fixed_width(self) -> bool:
+        return self.arch in ("arm", "arm64")
+
+    @property
+    def step(self) -> int:
+        return 2 if self.thumb else 4
+
+
+def _x86_is_end(mnemonic: str, operands: str) -> bool:
+    if mnemonic.startswith("ret") or mnemonic in _X86_END_MNEMONICS:
+        return True
+    if mnemonic == "int":  # only int 0x80 is a usable ending; int3 and int imm8 are not
+        return operands.strip().lower() == "0x80"
+    if mnemonic in ("jmp", "call"):
+        return operands.strip().lower() in _X86_GPRS
+    return False
+
+
+def _arm_is_end(mnemonic: str, operands: str) -> bool:
+    """True when the instruction writes the program counter."""
+    base = mnemonic.split(".")[0]
+    if base == "bx":
+        return True
+    if base == "blx":
+        return operands.strip().startswith("r")  # blx reg, not blx <fixed address>
+    if base in ("pop", "ldm", "ldmia", "ldmdb"):
+        return "pc" in operands  # pc appears in the register list
+    return base in ("ldr", "ldrd", "mov", "movs") and operands.split(",")[0].strip() == "pc"
+
+
+def _arm64_is_end(mnemonic: str, operands: str) -> bool:
+    return mnemonic.split(".")[0] in ("ret", "br", "blr", "braa", "brab")
+
+
+def make_disassembler(spec: ArchSpec) -> Cs:
+    """Build the Capstone engine for a specification."""
+    if spec.arch == "x86":
+        decoder = Cs(CS_ARCH_X86, CS_MODE_32)
+    elif spec.arch == "x86_64":
+        decoder = Cs(CS_ARCH_X86, CS_MODE_64)
+    elif spec.arch == "arm":
+        mode = CS_MODE_THUMB if spec.thumb else CS_MODE_ARM
+        mode |= CS_MODE_BIG_ENDIAN if spec.endian == "big" else CS_MODE_LITTLE_ENDIAN
+        decoder = Cs(CS_ARCH_ARM, mode)
+    elif spec.arch == "arm64":
+        decoder = Cs(CS_ARCH_ARM64,
+                     CS_MODE_BIG_ENDIAN if spec.endian == "big" else CS_MODE_LITTLE_ENDIAN)
+    else:
+        raise ValueError("unknown architecture %r" % spec.arch)
+    decoder.detail = False
+    return decoder
+
+
+def _join(insns) -> str:
+    return " ; ".join(("%s %s" % (mnemonic, operands)).strip()
+                      for _, _, mnemonic, operands in insns)
+
+
+def _iter_x86(code: bytes, base: int, decoder: Cs, depth: int):
+    """Yield every run of at most ``depth`` instructions that ends in a terminator.
+
+    Decoding starts at every byte. Capstone stops after ``depth`` instructions,
+    and the run stops at the first terminator, so the instruction count is the
+    only limit on the length of a gadget.
+    """
+    limit = depth * _MAX_X86_INSN
+    disassemble = decoder.disasm_lite
+    for start in range(len(code)):
+        run = []
+        for insn in disassemble(code[start:start + limit], base + start, depth):
+            run.append(insn)
+            if _x86_is_end(insn[2], insn[3]):
+                stop = insn[0] - base + insn[1]  # offset just past the last instruction
+                yield Gadget(run[0][0], code[start:stop], _join(run), insn[2])
+                break
+
+
+def _iter_fixed(code: bytes, base: int, decoder: Cs, depth: int, step: int, is_end):
+    disassemble = decoder.disasm_lite
+    for start in range(0, len(code) - step + 1, step):
+        chunk = code[start:start + depth * step]
+        run = []
+        for insn in disassemble(chunk, base + start, depth):
+            run.append(insn)
+            if is_end(insn[2], insn[3]):
+                stop = insn[0] - base - start + insn[1]
+                yield Gadget(run[0][0], chunk[:stop], _join(run), insn[2])
+                break
+            if insn[2].split(".")[0] in ("b", "bl", "br", "blr"):
+                break  # control leaves the block before any later ending
+
+
+def scan(binary: Binary, depth: int = 6, thumb: bool = False) -> list[Gadget]:
+    """Return every gadget in every executable segment of a binary."""
+    spec = ArchSpec(binary.arch, binary.endian, thumb)
+    decoder = make_disassembler(spec)
+    gadgets: list[Gadget] = []
+    for segment in binary.segments:
+        code = binary.data[segment.offset:segment.offset + segment.size]
+        if spec.fixed_width:
+            is_end = _arm64_is_end if spec.arch == "arm64" else _arm_is_end
+            gadgets.extend(_iter_fixed(code, segment.vaddr, decoder, depth, spec.step, is_end))
+        else:
+            gadgets.extend(_iter_x86(code, segment.vaddr, decoder, depth))
+    return gadgets
