@@ -49,9 +49,10 @@ accept no liability for misuse.
   blobs with `--raw`.
 - **Architectures:** x86, x86-64, ARM (ARM and Thumb), ARM64. Capstone 5 does
   the decoding.
-- **Gadget endings:** `ret`, `retf`, `iret`, `jmp reg`, `call reg`, `syscall`,
-  `sysenter`, `int 0x80`; ARM `bx`/`blx` and `pop {..., pc}`; ARM64 `ret`,
-  `br`, `blr`.
+- **Gadget endings:** `ret`, `retf`, `iret`, `jmp reg`, `call reg`,
+  `jmp`/`call` through a register (`jmp qword ptr [rax]`), `syscall`,
+  `sysenter`, `int 0x80`, `svc`/`hvc`/`smc`; ARM `bx`/`blx` and
+  `pop {..., pc}`; ARM64 `ret`, `br`, `blr`.
 - **Filters:** regex include/exclude, bad bytes, address range, maximum depth,
   no-syscall mode, duplicate removal.
 - **Output:** plain text, JSON or CSV. Stable, script-friendly layout.
@@ -166,7 +167,7 @@ Windows binaries:
 | File | Size | Gadgets | Time |
 | --- | --- | --- | --- |
 | `version.dll` (PE) | 54 KB | 792 | 0.1 s |
-| `kernel32.dll` (PE) | 691 KB | 28,783 | 2.5 s |
+| `kernel32.dll` (PE) | 691 KB | 34,599 | 2.5 s |
 | `capstone.dll` (PE) | 7.2 MB | 109,186 | 5.4 s |
 
 Measured on Windows 11, Python 3.10, Capstone 5.0.7, with `--depth 6`.
@@ -176,7 +177,8 @@ for the full scan, including output.
 For comparison, ROPGadget 7.7 found 356,071 gadgets in 16.4 s on the 10.4 MB
 file. The lists are not identical: ROPgadget also lists gadgets that end in a
 jump to a fixed address, and this tool keeps only endings that a chain can
-redirect (returns, register branches, syscalls). Both tools report the same
+redirect (returns, register and memory-indirect branches, syscalls). Both tools
+report the same
 address for common gadgets, for example `0x12d2 : pop rdi ; ret` in
 `_speedups.so`.
 

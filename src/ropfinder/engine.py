@@ -27,7 +27,7 @@ from .formats import Binary
 
 # Instructions that end a gadget but do not return or branch to a register.
 # The CLI uses the wider set for --nosys.
-SYSCALL_MNEMONICS = frozenset({"syscall", "sysenter", "sysret", "int", "iret", "iretd", "iretq"})
+SYSCALL_MNEMONICS = frozenset({"syscall", "sysenter", "sysret", "int", "iret", "iretd", "iretq", "svc", "hvc", "smc"})
 _X86_END_MNEMONICS = SYSCALL_MNEMONICS - {"int"}
 
 # Capstone reports register names in lowercase. A branch needs a general
@@ -81,13 +81,22 @@ def _x86_is_end(mnemonic: str, operands: str) -> bool:
     if mnemonic == "int":  # only int 0x80 is a usable ending; int3 and int imm8 are not
         return operands.strip().lower() == "0x80"
     if mnemonic in ("jmp", "call"):
-        return operands.strip().lower() in _X86_GPRS
+        op = operands.strip().lower()
+        if op in _X86_GPRS:
+            return True
+        # Accept memory-indirect jumps/calls through a register (e.g. jmp qword ptr [rax]).
+        # Reject rip-relative targets: the address is fixed, not controllable.
+        if "[" in op and "]" in op:
+            return "rip" not in op and "eip" not in op and any(reg in op for reg in _X86_GPRS)
+        return False
     return False
 
 
 def _arm_is_end(mnemonic: str, operands: str) -> bool:
     """True when the instruction writes the program counter."""
     base = mnemonic.split(".")[0]
+    if base in ("svc", "hvc", "smc"):
+        return True
     if base.startswith(("bx", "blx")):
         return operands.strip().lower() in _ARM_REGS
     if base.startswith(("pop", "ldm")):
@@ -98,7 +107,7 @@ def _arm_is_end(mnemonic: str, operands: str) -> bool:
 
 
 def _arm64_is_end(mnemonic: str, operands: str) -> bool:
-    return mnemonic.split(".")[0] in ("ret", "br", "blr", "braa", "brab", "retaa", "retab", "eret")
+    return mnemonic.split(".")[0] in ("ret", "br", "blr", "braa", "brab", "braaz", "brabz", "retaa", "retab", "eret", "svc", "hvc", "smc")
 
 
 def make_disassembler(spec: ArchSpec) -> Cs:

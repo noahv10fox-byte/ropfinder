@@ -373,3 +373,53 @@ def test_arm64_retaa_gadget(capsys, tmp_path):
     assert main([str(path), "-q"]) == 0
     gadgets = gadget_lines(capsys)
     assert any("retaa" in g for g in gadgets)
+
+
+def test_x86_memory_indirect_branch(capsys, tmp_path):
+    # jmp qword ptr [rax] (ff 20) and call qword ptr [rax] (ff 10)
+    for code, text in (b"\xff\x20", "jmp qword ptr [rax]"), (b"\xff\x10", "call qword ptr [rax]"):
+        path = write(tmp_path, "mem.bin", code)
+        assert main([str(path), "--raw", "--arch", "x86_64", "-q"]) == 0
+        gadgets = gadget_lines(capsys)
+        assert text in gadgets, (text, gadgets)
+
+
+def test_x86_memory_indirect_rip_rejected(capsys, tmp_path):
+    # jmp qword ptr [rip + 0x10] must not be treated as a redirectable ending
+    code = b"\xff\x25\x10\x00\x00\x00"  # jmp qword ptr [rip + 0x10]
+    path = write(tmp_path, "rip.bin", code)
+    assert main([str(path), "--raw", "--arch", "x86_64", "-q", "--count"]) == 0
+    assert int(capsys.readouterr().out) == 0
+
+
+def test_arm_svc_gadget(capsys, tmp_path):
+    code = bytes.fromhex("000000ef")  # svc #0 (ARM)
+    path = write(tmp_path, "svc.elf", make_elf(code, "arm"))
+    assert main([str(path), "-q"]) == 0
+    gadgets = gadget_lines(capsys)
+    assert any("svc" in g for g in gadgets)
+
+
+def test_arm64_svc_gadget(capsys, tmp_path):
+    code = bytes.fromhex("010000d4")  # svc #0 (ARM64)
+    path = write(tmp_path, "svc.elf", make_elf(code, "arm64"))
+    assert main([str(path), "-q"]) == 0
+    gadgets = gadget_lines(capsys)
+    assert any("svc" in g for g in gadgets)
+
+
+def test_thumb_svc_gadget(capsys, tmp_path):
+    thumb = bytes.fromhex("00df")  # svc #0 (Thumb)
+    path = write(tmp_path, "svc.elf", make_elf(thumb, "arm"))
+    assert main([str(path), "-q", "--thumb"]) == 0
+    gadgets = gadget_lines(capsys)
+    assert any("svc" in g for g in gadgets)
+
+
+def test_nosys_drops_svc(capsys, tmp_path):
+    code = bytes.fromhex("010000d4")  # svc #0 (ARM64)
+    path = write(tmp_path, "svc.elf", make_elf(code, "arm64"))
+    assert main([str(path), "-q"]) == 0
+    assert any("svc" in g for g in gadget_lines(capsys))
+    assert main([str(path), "-q", "--nosys"]) == 0
+    assert all("svc" not in g for g in gadget_lines(capsys))
