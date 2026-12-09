@@ -25,7 +25,7 @@ def _parse_number(text: str, what: str = "number") -> int:
     try:
         return int(text, 0)
     except ValueError:
-        raise ValueError("%s must be a number, got %r" % (what, text))
+        raise ValueError(f"{what} must be a number, got {text!r}")
 
 
 def _parse_badbytes(text: str) -> set[int]:
@@ -34,12 +34,11 @@ def _parse_badbytes(text: str) -> set[int]:
         if not token:
             continue
         token = token.lower()
-        if token.startswith("0x"):
-            token = token[2:]
+        token = token.removeprefix("0x")
         if len(token) == 1:
             token = "0" + token
         if len(token) != 2 or any(char not in _BAD_BYTE_CHARS for char in token):
-            raise ValueError("bad byte value %r" % token)
+            raise ValueError(f"bad byte value {token!r}")
         values.add(int(token, 16))
     if not values:
         raise ValueError("no bad bytes given")
@@ -107,7 +106,7 @@ def _load(args, parser: argparse.ArgumentParser):
     except ValueError as exc:
         parser.error(str(exc))
     except OSError as exc:
-        raise FormatError("cannot read %s: %s" % (args.file, exc)) from exc
+        raise FormatError(f"cannot read {args.file}: {exc}") from exc
     return make_raw(data, args.arch, base)
 
 
@@ -151,7 +150,7 @@ def main(argv: list[str] | None = None) -> int:
     except (ValueError, re.error) as exc:
         parser.error(str(exc))
     except FormatError as exc:
-        print("ropfinder: %s" % exc, file=sys.stderr)
+        print(f"ropfinder: {exc}", file=sys.stderr)
         return 2
 
     if args.thumb and binary.arch != "arm":
@@ -173,7 +172,7 @@ def main(argv: list[str] | None = None) -> int:
             "bits": binary.bits,
             "count": len(gadgets),
             "gadgets": [
-                {"vaddr": "0x%0*x" % (width, g.vaddr), "bytes": g.code.hex(), "gadget": g.text}
+                {"vaddr": f"0x{g.vaddr:0{width}x}", "bytes": g.code.hex(), "gadget": g.text}
                 for g in gadgets
             ],
         }
@@ -184,15 +183,15 @@ def main(argv: list[str] | None = None) -> int:
         writer = csv.writer(buffer)
         writer.writerow(["vaddr", "bytes", "gadget"])
         for gadget in gadgets:
-            writer.writerow(["0x%0*x" % (width, gadget.vaddr), gadget.code.hex(), gadget.text])
+            writer.writerow([f"0x{gadget.vaddr:0{width}x}", gadget.code.hex(), gadget.text])
         sys.stdout.write(buffer.getvalue())
         return 0
 
     if gadgets:
         sys.stdout.write("\n".join(
-            "0x%0*x : %s" % (width, gadget.vaddr, gadget.text) for gadget in gadgets) + "\n")
+            f"0x{gadget.vaddr:0{width}x} : {gadget.text}" for gadget in gadgets) + "\n")
     if not args.quiet:
-        print("ropfinder: %d gadgets in %s %s" % (len(gadgets), binary.fmt, binary.arch),
+        print(f"ropfinder: {len(gadgets)} gadgets in {binary.fmt} {binary.arch}",
               file=sys.stderr)
     return 0
 

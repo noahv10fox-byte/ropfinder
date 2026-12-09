@@ -6,8 +6,8 @@ import subprocess
 import sys
 
 import pytest
-
 from builders import make_elf, make_elf_phdr_only, make_macho, make_pe
+
 from ropfinder.cli import main
 
 # pop rdi ; ret / pop rsi ; ret / syscall / ret
@@ -294,7 +294,7 @@ def test_fat_macho(capsys, tmp_path):
 def test_module_entry_point(capsys, tmp_path):
     path = write(tmp_path, "sample.elf", make_elf(X64, "x86_64"))
     result = subprocess.run([sys.executable, "-m", "ropfinder", str(path), "-q"],
-                            capture_output=True, text=True)
+                            capture_output=True, text=True, check=False)
     assert result.returncode == 0, result.stderr
     assert "pop rdi ; ret" in result.stdout
 

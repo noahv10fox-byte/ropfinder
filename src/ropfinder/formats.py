@@ -74,17 +74,17 @@ def detect(data: bytes) -> str:
 def _check_table(data: bytes, offset: int, count: int, entry_size: int, what: str) -> None:
     """Raise FormatError unless a table of count entries fits inside the file."""
     if count <= 0:
-        raise FormatError("%s is empty" % what)
+        raise FormatError(f"{what} is empty")
     end = offset + count * entry_size
     if offset < 0 or end > len(data):
-        raise FormatError("%s is truncated" % what)
+        raise FormatError(f"{what} is truncated")
 
 
 def _check_segment(segment: Segment, file_size: int, what: str) -> Segment:
     if segment.size <= 0:
-        raise FormatError("%s is empty" % what)
+        raise FormatError(f"{what} is empty")
     if segment.offset < 0 or segment.offset + segment.size > file_size:
-        raise FormatError("%s points outside the file" % what)
+        raise FormatError(f"{what} points outside the file")
     return segment
 
 
@@ -103,7 +103,7 @@ def _load_elf(data: bytes) -> Binary:
     machine = struct.unpack_from(prefix + "H", data, 18)[0]
     arch = _ELF_MACHINES.get(machine)
     if arch is None:
-        raise FormatError("ELF machine type %d is not supported" % machine)
+        raise FormatError(f"ELF machine type {machine} is not supported")
     if arch in ("x86", "x86_64") and endian != "little":
         raise FormatError("big-endian x86 ELF files do not exist")
 
@@ -139,7 +139,7 @@ def _load_elf(data: bytes) -> Binary:
                 if sh_type == _SHT_NOBITS or not flags & _SHF_EXECINSTR or size == 0:
                     continue
                 segments.append(_check_segment(Segment(addr, offset, size), len(data),
-                                               "ELF section %d" % index))
+                                               f"ELF section {index}"))
 
     # Stripped files and some embedded images have no section headers.
     if not segments and phoff and phnum and phentsize >= struct.calcsize(ph_format):
@@ -155,7 +155,7 @@ def _load_elf(data: bytes) -> Binary:
             if p_type != _PT_LOAD or not p_flags & _PF_X or p_filesz == 0:
                 continue
             segments.append(_check_segment(Segment(p_vaddr, p_offset, p_filesz), len(data),
-                                           "ELF program header %d" % index))
+                                           f"ELF program header {index}"))
 
     if not segments:
         raise FormatError("ELF file has no executable section or segment")
@@ -174,7 +174,7 @@ def _load_pe(data: bytes) -> Binary:
     optional_size = struct.unpack_from("<H", data, coff + 16)[0]
     arch = _PE_MACHINES.get(machine)
     if arch is None:
-        raise FormatError("PE machine type 0x%04x is not supported" % machine)
+        raise FormatError(f"PE machine type 0x{machine:04x} is not supported")
     if section_count == 0:
         raise FormatError("PE file has no sections")
 
@@ -187,7 +187,7 @@ def _load_pe(data: bytes) -> Binary:
     magic = struct.unpack_from("<H", data, optional)[0]
     bits = {0x10B: 32, 0x20B: 64}.get(magic)
     if bits is None:
-        raise FormatError("bad PE optional header magic 0x%04x" % magic)
+        raise FormatError(f"bad PE optional header magic 0x{magic:04x}")
     if _ARCH_BITS[arch] != bits:
         raise FormatError("PE machine and optional header disagree on 32/64 bits")
     if bits == 64:
@@ -212,7 +212,7 @@ def _load_pe(data: bytes) -> Binary:
         if size:
             segments.append(_check_segment(
                 Segment(image_base + virtual_address, raw_pointer, size), len(data),
-                "PE section %d" % index))
+                f"PE section {index}"))
 
     if not segments:
         raise FormatError("PE file has no executable section")
@@ -235,7 +235,7 @@ def _load_macho(data: bytes) -> Binary:
     cputype = struct.unpack_from(prefix + "I", data, 4)[0]
     arch = _MACHO_CPUS.get(cputype)
     if arch is None:
-        raise FormatError("Mach-O CPU type 0x%x is not supported" % cputype)
+        raise FormatError(f"Mach-O CPU type 0x{cputype:x} is not supported")
     if _ARCH_BITS[arch] != bits:
         raise FormatError("Mach-O CPU type and header size disagree")
     if arch in ("x86", "x86_64") and endian != "little":
@@ -282,7 +282,7 @@ def load(path: str) -> Binary:
         with open(path, "rb") as handle:
             data = handle.read()
     except OSError as exc:
-        raise FormatError("cannot read %s: %s" % (path, exc)) from exc
+        raise FormatError(f"cannot read {path}: {exc}") from exc
 
     fmt = detect(data)
     try:
@@ -292,13 +292,13 @@ def load(path: str) -> Binary:
             return _load_pe(data)
         return _load_macho(data)
     except struct.error as exc:  # a header field points outside the file
-        raise FormatError("malformed %s file" % fmt) from exc
+        raise FormatError(f"malformed {fmt} file") from exc
 
 
 def make_raw(data: bytes, arch: str, base: int = 0) -> Binary:
     """Wrap a code blob with no header. The user names the architecture."""
     if arch not in _ARCH_BITS:
-        raise FormatError("unknown architecture %r" % arch)
+        raise FormatError(f"unknown architecture {arch!r}")
     if not data:
         raise FormatError("raw input is empty")
     return Binary("raw", arch, _ARCH_BITS[arch], "little", [Segment(base, 0, len(data))], data)

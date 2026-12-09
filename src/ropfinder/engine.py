@@ -33,9 +33,7 @@ _X86_END_MNEMONICS = SYSCALL_MNEMONICS - {"int"}
 # register of native, 32-bit or 16-bit width: 8-bit and rip/eip targets cannot
 # be encoded, so they are not listed.
 _X86_GPRS = frozenset(
-    """rax rbx rcx rdx rsi rdi rbp rsp r8 r9 r10 r11 r12 r13 r14 r15
-    eax ebx ecx edx esi edi ebp esp r8d r9d r10d r11d r12d r13d r14d r15d
-    ax bx cx dx si di bp sp r8w r9w r10w r11w r12w r13w r14w r15w""".split()
+    ["rax", "rbx", "rcx", "rdx", "rsi", "rdi", "rbp", "rsp", "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15", "eax", "ebx", "ecx", "edx", "esi", "edi", "ebp", "esp", "r8d", "r9d", "r10d", "r11d", "r12d", "r13d", "r14d", "r15d", "ax", "bx", "cx", "dx", "si", "di", "bp", "sp", "r8w", "r9w", "r10w", "r11w", "r12w", "r13w", "r14w", "r15w"]
 )
 
 # 15 is the longest x86 instruction. A run of depth instructions is never longer
@@ -111,13 +109,13 @@ def make_disassembler(spec: ArchSpec) -> Cs:
         decoder = Cs(CS_ARCH_ARM64,
                      CS_MODE_BIG_ENDIAN if spec.endian == "big" else CS_MODE_LITTLE_ENDIAN)
     else:
-        raise ValueError("unknown architecture %r" % spec.arch)
+        raise ValueError(f"unknown architecture {spec.arch!r}")
     decoder.detail = False
     return decoder
 
 
 def _join(insns) -> str:
-    return " ; ".join(("%s %s" % (mnemonic, operands)).strip()
+    return " ; ".join((f"{mnemonic} {operands}").strip()
                       for _, _, mnemonic, operands in insns)
 
 

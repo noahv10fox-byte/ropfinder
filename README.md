@@ -45,8 +45,8 @@ accept no liability for misuse.
 - **Filters:** regex include/exclude, bad bytes, address range, maximum depth,
   no-syscall mode, duplicate removal.
 - **Output:** plain text, JSON or CSV. Stable, script-friendly layout.
-- **Speed:** a 7.2 MB DLL takes about 6 s. Common gadget lists come from the
-  same file in under a minute (see the benchmark below).
+- **Speed:** a 7.2 MB DLL takes about 5.4 s. A 54 KB file takes 0.1 s. See
+  the benchmark below.
 
 ## Demo
 
@@ -165,14 +165,13 @@ Windows binaries:
 
 | File | Size | Gadgets | Time |
 | --- | --- | --- | --- |
-| `markupsafe/_speedups.so` | 35 KB | 201 | 0.7 s |
-| `numpy/random/_generator.so` | 1.0 MB | 18,716 | 1.3 s |
-| `capstone.dll` (PE) | 7.2 MB | 109,186 | 6 s |
-| `numpy/_multiarray_umath.so` | 10.4 MB | 473,546 | 41 s |
+| `version.dll` (PE) | 54 KB | 792 | 0.1 s |
+| `kernel32.dll` (PE) | 691 KB | 28,783 | 2.5 s |
+| `capstone.dll` (PE) | 7.2 MB | 109,186 | 5.4 s |
 
-The `.so` rows come from version 1.0.0, before the exact `--depth` search. The
-current engine is about twice as fast on the same file: `capstone.dll` dropped
-from 13 s to 6 s.
+Measured on Windows 11, Python 3.10, Capstone 5.0.7, with `--depth 6`.
+All three are real binaries shipped with Windows and with Python. Times are
+for the full scan, including output.
 
 For comparison, ROPGadget 7.7 found 356,071 gadgets in 16.4 s on the 10.4 MB
 file. The lists are not identical: ROPgadget also lists gadgets that end in a
