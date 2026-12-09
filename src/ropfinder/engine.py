@@ -153,6 +153,12 @@ def _iter_x86(code: bytes, base: int, decoder: Cs, depth: int):
                 stop = insn[0] - base + insn[1]  # offset just past the last instruction
                 yield Gadget(run[0][0], code[start:stop], _join(run), insn[2])
                 break
+            mnemonic = insn[2].lower()
+            # Stop when control leaves the block before a usable terminator:
+            # conditional jumps, fixed jmp/call and loop instructions are not
+            # redirectable endings, so a run must not span them.
+            if (mnemonic.startswith(("j", "loop")) or mnemonic == "call"):
+                break
 
 
 def _iter_fixed(code: bytes, base: int, decoder: Cs, depth: int, step: int, is_end):
@@ -160,7 +166,9 @@ def _iter_fixed(code: bytes, base: int, decoder: Cs, depth: int, step: int, is_e
         raise ValueError("depth must be between 1 and 64")
     disassemble = decoder.disasm_lite
     for start in range(0, len(code) - step + 1, step):
-        chunk = code[start:start + depth * step]
+        # A chunk must hold ``depth`` instructions; ARM/Thumb/ARM64 instructions
+        # are at most 4 bytes, so size for the worst case instead of step*size.
+        chunk = code[start:start + depth * 4]
         run = []
         for insn in disassemble(chunk, base + start, depth):
             run.append(insn)
@@ -168,8 +176,12 @@ def _iter_fixed(code: bytes, base: int, decoder: Cs, depth: int, step: int, is_e
                 stop = insn[0] - base - start + insn[1]
                 yield Gadget(run[0][0], chunk[:stop], _join(run), insn[2])
                 break
-            if insn[2].split(".")[0] in ("b", "bl", "br", "blr"):
-                break  # control leaves the block before any later ending
+            base_mn = insn[2].split(".")[0]
+            # Any branch that is not a terminator leaves the block; stop so we
+            # do not produce a gadget that spans a redirect.
+            if base_mn.startswith(("cb", "tb")) or (base_mn.startswith("b")
+                    and base_mn not in ("bic", "bfc", "bfi")):
+                break
 
 
 def scan(binary: Binary, depth: int = 6, thumb: bool = False) -> list[Gadget]:

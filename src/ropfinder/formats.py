@@ -242,6 +242,7 @@ def _load_macho_thin(data: bytes) -> Binary:
     prefix = "<" if endian == "little" else ">"
 
     cputype = struct.unpack_from(prefix + "I", data, 4)[0]
+    cpusubtype = struct.unpack_from(prefix + "I", data, 8)[0]
     arch = _MACHO_CPUS.get(cputype)
     if arch is None:
         raise FormatError(f"Mach-O CPU type 0x{cputype:x} is not supported")
@@ -298,9 +299,8 @@ def _load_macho_thin(data: bytes) -> Binary:
     # whose low bit is set (standard ARM/Thumb interworking signal).
     thumb = False
     if arch == "arm":
-        cpsubtype = cputype & 0xFF  # low 8 bits hold the subtype
         # CPU_SUBTYPE_ARM_V7M == 10, V7EM == 16 are Thumb-only cores.
-        if cpsubtype in (10, 16):
+        if cpusubtype in (10, 16):
             thumb = True
         if thread_pc is not None and (thread_pc & 1):
             thumb = True
