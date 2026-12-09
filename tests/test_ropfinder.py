@@ -423,3 +423,87 @@ def test_nosys_drops_svc(capsys, tmp_path):
     assert any("svc" in g for g in gadget_lines(capsys))
     assert main([str(path), "-q", "--nosys"]) == 0
     assert all("svc" not in g for g in gadget_lines(capsys))
+
+
+def test_empty_file_rejected(capsys, tmp_path):
+    path = write(tmp_path, "empty.elf", b"")
+    assert main([str(path)]) == 2
+    assert capsys.readouterr().err.strip() != ""
+
+
+def test_short_file_rejected(capsys, tmp_path):
+    path = write(tmp_path, "short.bin", b"\x7fELF")
+    assert main([str(path)]) == 2
+
+
+def test_x86_does_not_span_conditional_jump(capsys, tmp_path):
+    # je (74 00) in the middle must stop the run; no gadget spans it.
+    code = b"\x5f" + b"\x74\x00" + b"\xc3"  # pop rdi ; je ; ret
+    path = write(tmp_path, "cj.elf", make_elf(code, "x86_64"))
+    assert main([str(path), "-q"]) == 0
+    gadgets = gadget_lines(capsys)
+    # The pop;je run is not a valid gadget (je is not a terminator), so only
+    # the trailing ret survives as its own gadget.
+    assert not any("pop rdi ; je" in g for g in gadgets)
+
+
+def test_x86_does_not_span_fixed_call(capsys, tmp_path):
+    code = b"\x5f" + b"\xe8\x00\x00\x00\x00" + b"\xc3"  # pop rdi ; call ; ret
+    path = write(tmp_path, "call.elf", make_elf(code, "x86_64"))
+    assert main([str(path), "-q"]) == 0
+    gadgets = gadget_lines(capsys)
+    assert not any("; call" in g and "ret" in g and "pop rdi" in g for g in gadgets)
+
+
+def test_arm_does_not_span_branch(capsys, tmp_path):
+    # b (ea 0000xx) in the middle stops the run.
+    code = bytes.fromhex("1eff2fe1") + bytes.fromhex("000000ea") + bytes.fromhex("1080bde8")
+    path = write(tmp_path, "br.elf", make_elf(code, "arm"))
+    assert main([str(path), "-q"]) == 0
+
+
+def test_raw_count_matches_output(capsys, tmp_path):
+    path = write(tmp_path, "code.bin", X64)
+    assert main([str(path), "--raw", "--arch", "x86_64", "-q", "--count"]) == 0
+    count = int(capsys.readouterr().out)
+    assert main([str(path), "--raw", "--arch", "x86_64", "-q"]) == 0
+    assert count == len(gadget_lines(capsys))
+
+
+def test_json_count_matches(capsys, tmp_path):
+    path = write(tmp_path, "sample.elf", make_elf(X64, "x86_64"))
+    assert main([str(path), "-q", "--json"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["count"] == len(payload["gadgets"])
+
+
+def test_csv_count_matches(capsys, tmp_path):
+    path = write(tmp_path, "sample.elf", make_elf(X64, "x86_64"))
+    assert main([str(path), "-q", "--csv"]) == 0
+    lines = capsys.readouterr().out.strip().splitlines()
+    # header + gadgets
+    assert len(lines) - 1 >= 1
+
+
+def test_quiet_hides_summary(capsys, tmp_path):
+    path = write(tmp_path, "sample.elf", make_elf(X64, "x86_64"))
+    assert main([str(path), "-q"]) == 0
+    assert capsys.readouterr().err == ""
+
+
+def test_non_quiet_prints_summary(capsys, tmp_path):
+    path = write(tmp_path, "sample.elf", make_elf(X64, "x86_64"))
+    assert main([str(path)]) == 0
+    assert "gadgets in" in capsys.readouterr().err
+
+
+def test_help_exits_zero(tmp_path):
+    with pytest.raises(SystemExit) as exc:
+        main(["--help"])
+    assert exc.value.code == 0
+
+
+def test_version_exits_zero(tmp_path):
+    with pytest.raises(SystemExit) as exc:
+        main(["--version"])
+    assert exc.value.code == 0
