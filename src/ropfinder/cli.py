@@ -11,7 +11,7 @@ import sys
 
 from . import __version__
 from .engine import SYSCALL_MNEMONICS, scan
-from .formats import FormatError, load, make_raw
+from .formats import _MAX_FILE_SIZE, FormatError, load, make_raw
 
 _EPILOG = (
     "Static analysis only: the tool reads one file, prints gadgets and stops.\n"
@@ -48,7 +48,7 @@ def _parse_badbytes(text: str) -> set[int]:
 def _parse_range(text: str) -> tuple[int, int]:
     text = text.strip()
     # Split on '-' that is a range separator (not a sign and not inside 0x).
-    match = re.match(r"^(0x[0-9a-fA-F]+|\d+)\s*-\s*(0x[0-9a-fA-F]+|\d+)$", text)
+    match = re.match(r"^(0[xX][0-9a-fA-F]+|\d+)\s*-\s*(0[xX][0-9a-fA-F]+|\d+)$", text)
     if not match:
         raise ValueError("range must be START-END, for example 0x1000-0x2000")
     start = _parse_number(match.group(1), "range start")
@@ -109,8 +109,8 @@ def _load(args, parser: argparse.ArgumentParser):
         with open(args.file, "rb") as handle:
             handle.seek(0, 2)
             size = handle.tell()
-            if size > 512 * 1024 * 1024:
-                raise FormatError(f"file is too large ({size} bytes); limit is 536870912")
+            if size > _MAX_FILE_SIZE:
+                raise FormatError(f"file is too large ({size} bytes); limit is {_MAX_FILE_SIZE}")
             handle.seek(0)
             data = handle.read()
     except ValueError as exc:

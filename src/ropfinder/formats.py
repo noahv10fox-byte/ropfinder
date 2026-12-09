@@ -9,6 +9,8 @@ from __future__ import annotations
 import struct
 from dataclasses import dataclass, field
 
+_MAX_FILE_SIZE = 512 * 1024 * 1024  # 512 MiB
+
 
 class FormatError(Exception):
     """The input is not a supported binary format."""
@@ -285,9 +287,6 @@ def _load_macho(data: bytes) -> Binary:
     if not segments:
         raise FormatError("Mach-O file has no executable segment")
     return Binary("Mach-O", arch, bits, endian, segments, data)
-
-
-_MAX_FILE_SIZE = 512 * 1024 * 1024  # 512 MiB
 
 
 def load(path: str) -> Binary:
