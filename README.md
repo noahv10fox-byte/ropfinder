@@ -1,12 +1,12 @@
 # ropfinder
 
-A fast, static ROP gadget finder for ELF, PE and Mach-O binaries.
+[![CI](https://github.com/noahv10fox-byte/ropfinder/actions/workflows/ci.yml/badge.svg)](https://github.com/noahv10fox-byte/ropfinder/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Python 3.9+](https://img.shields.io/badge/python-3.9+-blue.svg)](https://www.python.org/downloads/)
 
-`ropfinder` reads a binary, decodes the instructions in its executable
-sections, and prints every short instruction run that ends in a `ret`, a
-register branch or a syscall. These runs are called **gadgets**. Exploit
-developers and CTF players use gadget lists to study a binary and to build
-ROP chains.
+A fast, static ROP gadget finder for ELF, PE and Mach-O binaries (x86, x86-64, ARM, ARM64).
+
+`ropfinder` reads a binary, decodes the executable sections, and prints every short instruction run that ends in a `ret`, a register or memory-indirect branch, or a syscall. These runs are called **gadgets**. Exploit developers and CTF players use them to study a binary and to build ROP chains.
 
 ```
 $ ropfinder ./_speedups.cpython-310-x86_64-linux-gnu.so --only "^pop rdi ; ret$" --unique
@@ -56,8 +56,14 @@ accept no liability for misuse.
 - **Filters:** regex include/exclude, bad bytes, address range, maximum depth,
   no-syscall mode, duplicate removal.
 - **Output:** plain text, JSON or CSV. Stable, script-friendly layout.
-- **Speed:** a 7.2 MB DLL takes about 5.4 s. A 54 KB file takes 0.1 s. See
-  the benchmark below.
+- **Speed:** a 7.2 MB DLL takes about 5.4 s. A 54 KB file takes about 0.1 s. See the benchmark below.
+
+## Quick start
+
+```sh
+python -m pip install .
+ropfinder ./target --only "^pop rdi ; ret$" --unique
+```
 
 ## Install
 
