@@ -48,6 +48,16 @@ accept no liability for misuse.
 - **Speed:** a 7.2 MB DLL takes about 6 s. Common gadget lists come from the
   same file in under a minute (see the benchmark below).
 
+## Demo
+
+A 43-second walkthrough of the tool on real binaries:
+
+<p align="center">
+  <video src="docs/showcase.mp4" controls width="100%"></video>
+</p>
+
+Or open the file directly: [docs/showcase.mp4](docs/showcase.mp4).
+
 ## Install
 
 From this folder:
