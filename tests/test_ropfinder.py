@@ -115,7 +115,11 @@ def test_arm_thumb_gadgets(capsys, tmp_path):
 def test_arm_pc_destination_only(capsys, tmp_path):
     # ldr r0, [pc, #4] reads pc / mov r0, pc reads pc / ldr pc, [sp], #4 writes pc
     # (Capstone prints the last one as "pop {pc}".)
-    code = bytes.fromhex("04009fe5") + bytes.fromhex("0f00a0e1") + bytes.fromhex("04f09de4")
+    code = (
+        bytes.fromhex("04009fe5")
+        + bytes.fromhex("0f00a0e1")
+        + bytes.fromhex("04f09de4")
+    )
     path = write(tmp_path, "pc.elf", make_elf(code, "arm"))
     assert main([str(path), "-q"]) == 0
     gadgets = gadget_lines(capsys)
@@ -126,7 +130,9 @@ def test_arm_pc_destination_only(capsys, tmp_path):
 
 def test_x86_register_branch_only(tmp_path):
     jump = write(tmp_path, "jmp.bin", b"\xff\xe0")  # jmp rax
-    assert main([str(jump), "--raw", "--arch", "x86_64", "-q", "--only", "jmp rax"]) == 0
+    assert (
+        main([str(jump), "--raw", "--arch", "x86_64", "-q", "--only", "jmp rax"]) == 0
+    )
 
     memory = write(tmp_path, "mem.bin", b"\xff\x20")  # jmp qword ptr [rax]
     assert main([str(memory), "--raw", "--arch", "x86_64", "-q", "--count"]) == 0
@@ -134,7 +140,9 @@ def test_x86_register_branch_only(tmp_path):
 
 def test_raw_blob(capsys, tmp_path):
     path = write(tmp_path, "code.bin", X64)
-    assert main([str(path), "--raw", "--arch", "x86_64", "--base", "0x400000", "-q"]) == 0
+    assert (
+        main([str(path), "--raw", "--arch", "x86_64", "--base", "0x400000", "-q"]) == 0
+    )
     out = capsys.readouterr().out
     assert "0x0000000000400000 : pop rdi ; ret" in out, out
 
@@ -148,7 +156,9 @@ def test_only_filter(capsys, tmp_path):
 def test_exclude_filter(capsys, tmp_path):
     path = write(tmp_path, "sample.elf", make_elf(X64, "x86_64"))
     assert main([str(path), "-q", "--exclude", "pop|syscall"]) == 0
-    assert all("pop" not in text and "syscall" not in text for text in gadget_lines(capsys))
+    assert all(
+        "pop" not in text and "syscall" not in text for text in gadget_lines(capsys)
+    )
 
 
 def test_badbytes(capsys, tmp_path):
@@ -274,7 +284,7 @@ def test_truncated_section_table(capsys, tmp_path):
 def test_pe_truncated_optional_header(capsys, tmp_path):
     blob = make_pe(X64)
     lfanew = struct.unpack_from("<I", blob, 0x3C)[0]
-    path = write(tmp_path, "bad.exe", blob[:lfanew + 24 + 2])
+    path = write(tmp_path, "bad.exe", blob[: lfanew + 24 + 2])
     assert main([str(path)]) == 2
     assert "optional header is truncated" in capsys.readouterr().err
 
@@ -293,8 +303,12 @@ def test_fat_macho_invalid(capsys, tmp_path):
 
 def test_module_entry_point(capsys, tmp_path):
     path = write(tmp_path, "sample.elf", make_elf(X64, "x86_64"))
-    result = subprocess.run([sys.executable, "-m", "ropfinder", str(path), "-q"],
-                            capture_output=True, text=True, check=False)
+    result = subprocess.run(
+        [sys.executable, "-m", "ropfinder", str(path), "-q"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
     assert result.returncode == 0, result.stderr
     assert "pop rdi ; ret" in result.stdout
 
@@ -315,6 +329,7 @@ def test_count_conflicts_with_json(tmp_path):
     path = write(tmp_path, "sample.elf", make_elf(X64, "x86_64"))
     with pytest.raises(SystemExit):
         main([str(path), "--count", "--json"])
+
 
 def test_negative_base_rejected(tmp_path):
     path = write(tmp_path, "code.bin", X64)
@@ -377,7 +392,10 @@ def test_arm64_retaa_gadget(capsys, tmp_path):
 
 def test_x86_memory_indirect_branch(capsys, tmp_path):
     # jmp qword ptr [rax] (ff 20) and call qword ptr [rax] (ff 10)
-    for code, text in (b"\xff\x20", "jmp qword ptr [rax]"), (b"\xff\x10", "call qword ptr [rax]"):
+    for code, text in (
+        (b"\xff\x20", "jmp qword ptr [rax]"),
+        (b"\xff\x10", "call qword ptr [rax]"),
+    ):
         path = write(tmp_path, "mem.bin", code)
         assert main([str(path), "--raw", "--arch", "x86_64", "-q"]) == 0
         gadgets = gadget_lines(capsys)
@@ -457,7 +475,11 @@ def test_x86_does_not_span_fixed_call(capsys, tmp_path):
 
 def test_arm_does_not_span_branch(capsys, tmp_path):
     # b (ea 0000xx) in the middle stops the run.
-    code = bytes.fromhex("1eff2fe1") + bytes.fromhex("000000ea") + bytes.fromhex("1080bde8")
+    code = (
+        bytes.fromhex("1eff2fe1")
+        + bytes.fromhex("000000ea")
+        + bytes.fromhex("1080bde8")
+    )
     path = write(tmp_path, "br.elf", make_elf(code, "arm"))
     assert main([str(path), "-q"]) == 0
 

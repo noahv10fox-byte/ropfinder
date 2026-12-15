@@ -78,7 +78,9 @@ def detect(data: bytes) -> str:
     raise FormatError("unknown file format; use --raw --arch ARCH to read a code blob")
 
 
-def _check_table(data: bytes, offset: int, count: int, entry_size: int, what: str) -> None:
+def _check_table(
+    data: bytes, offset: int, count: int, entry_size: int, what: str
+) -> None:
     """Raise FormatError unless a table of count entries fits inside the file."""
     if count <= 0:
         raise FormatError(f"{what} is empty")
@@ -145,12 +147,20 @@ def _load_elf(data: bytes) -> Binary:
             _check_table(data, shoff, shnum, shentsize, "ELF section header table")
             for index in range(shnum):
                 fields = struct.unpack_from(sh_format, data, shoff + index * shentsize)
-                sh_type, flags, addr, offset, size = (fields[1], fields[2], fields[3],
-                                                      fields[4], fields[5])
+                sh_type, flags, addr, offset, size = (
+                    fields[1],
+                    fields[2],
+                    fields[3],
+                    fields[4],
+                    fields[5],
+                )
                 if sh_type == _SHT_NOBITS or not flags & _SHF_EXECINSTR or size == 0:
                     continue
-                segments.append(_check_segment(Segment(addr, offset, size), len(data),
-                                               f"ELF section {index}"))
+                segments.append(
+                    _check_segment(
+                        Segment(addr, offset, size), len(data), f"ELF section {index}"
+                    )
+                )
 
     # Stripped files and some embedded images have no section headers.
     if not segments and phoff and phnum and phentsize >= struct.calcsize(ph_format):
@@ -161,12 +171,22 @@ def _load_elf(data: bytes) -> Binary:
                 p_type, p_flags = fields[0], fields[1]
                 p_offset, p_vaddr, p_filesz = fields[2], fields[3], fields[5]
             else:
-                p_type, p_offset, p_vaddr, p_filesz = fields[0], fields[1], fields[2], fields[4]
+                p_type, p_offset, p_vaddr, p_filesz = (
+                    fields[0],
+                    fields[1],
+                    fields[2],
+                    fields[4],
+                )
                 p_flags = fields[6]
             if p_type != _PT_LOAD or not p_flags & _PF_X or p_filesz == 0:
                 continue
-            segments.append(_check_segment(Segment(p_vaddr, p_offset, p_filesz), len(data),
-                                           f"ELF program header {index}"))
+            segments.append(
+                _check_segment(
+                    Segment(p_vaddr, p_offset, p_filesz),
+                    len(data),
+                    f"ELF program header {index}",
+                )
+            )
 
     if not segments:
         raise FormatError("ELF file has no executable section or segment")
@@ -177,7 +197,7 @@ def _load_pe(data: bytes) -> Binary:
     if len(data) < 0x40:
         raise FormatError("PE file is truncated")
     lfanew = struct.unpack_from("<I", data, 0x3C)[0]
-    if lfanew + 24 > len(data) or data[lfanew:lfanew + 4] != b"PE\x00\x00":
+    if lfanew + 24 > len(data) or data[lfanew : lfanew + 4] != b"PE\x00\x00":
         raise FormatError("bad PE signature")
 
     coff = lfanew + 4
@@ -225,9 +245,13 @@ def _load_pe(data: bytes) -> Binary:
             continue
         size = min(raw_size, virtual_size) if virtual_size else raw_size
         if size:
-            segments.append(_check_segment(
-                Segment(image_base + virtual_address, raw_pointer, size), len(data),
-                f"PE section {index}"))
+            segments.append(
+                _check_segment(
+                    Segment(image_base + virtual_address, raw_pointer, size),
+                    len(data),
+                    f"PE section {index}",
+                )
+            )
 
     if not segments:
         raise FormatError("PE file has no executable section")
@@ -279,21 +303,28 @@ def _load_macho_thin(data: bytes) -> Binary:
             filesize = struct.unpack_from(prefix + "Q", data, cursor + 48)[0]
             initprot = struct.unpack_from(prefix + "I", data, cursor + 60)[0]
         elif bits == 32 and command == _LC_SEGMENT:
-            vmaddr, _, fileoff, filesize = struct.unpack_from(prefix + "IIII", data, cursor + 24)
+            vmaddr, _, fileoff, filesize = struct.unpack_from(
+                prefix + "IIII", data, cursor + 24
+            )
             initprot = struct.unpack_from(prefix + "I", data, cursor + 44)[0]
         elif bits == 32 and command == 0x5:  # LC_UNIXTHREAD
             # ARM thread state: pc is the 16th register word (r0..r12, sp, lr, pc).
             flavor = struct.unpack_from(prefix + "I", data, cursor + 8)[0]
             if flavor == 1 and cursor + 8 + 8 + 17 * 4 <= cursor + size:
-                thread_pc = struct.unpack_from(prefix + "I", data, cursor + 8 + 8 + 15 * 4)[0]
+                thread_pc = struct.unpack_from(
+                    prefix + "I", data, cursor + 8 + 8 + 15 * 4
+                )[0]
             cursor += size
             continue
         else:
             cursor += size
             continue
         if initprot & _VM_PROT_EXECUTE and filesize:
-            segments.append(_check_segment(Segment(vmaddr, fileoff, filesize), len(data),
-                                           "Mach-O segment"))
+            segments.append(
+                _check_segment(
+                    Segment(vmaddr, fileoff, filesize), len(data), "Mach-O segment"
+                )
+            )
         cursor += size
 
     if not segments:
@@ -339,15 +370,19 @@ def _load_macho(data: bytes) -> list[Binary]:
             else:
                 if cursor + 20 > len(data):
                     raise FormatError("fat Mach-O slice table is truncated")
-                _cputype, _cpsubtype, offset, size, _align = struct.unpack_from(">IIIII", data, cursor)
+                _cputype, _cpsubtype, offset, size, _align = struct.unpack_from(
+                    ">IIIII", data, cursor
+                )
                 cursor += 20
             if offset + size > len(data) or size == 0:
                 raise FormatError(f"fat Mach-O slice {index} points outside the file")
-            slice_data = data[offset:offset + size]
+            slice_data = data[offset : offset + size]
             try:
                 loaded = _load_macho_thin(slice_data)
             except FormatError as exc:
-                raise FormatError(f"fat Mach-O slice {index} is not a valid Mach-O") from exc
+                raise FormatError(
+                    f"fat Mach-O slice {index} is not a valid Mach-O"
+                ) from exc
             # _load_macho_thin returns a single Binary; wrap defensively.
             if isinstance(loaded, list):
                 slices.extend(loaded)
@@ -365,7 +400,9 @@ def load(path: str) -> list[Binary]:
         with open(path, "rb") as handle:
             size = handle.seek(0, 2)
             if size > _MAX_FILE_SIZE:
-                raise FormatError(f"file is too large ({size} bytes); limit is {_MAX_FILE_SIZE}")
+                raise FormatError(
+                    f"file is too large ({size} bytes); limit is {_MAX_FILE_SIZE}"
+                )
             handle.seek(0)
             data = handle.read()
     except OSError as exc:
@@ -395,5 +432,9 @@ def make_raw(data: bytes, arch: str, base: int = 0) -> Binary:
     if not data:
         raise FormatError("raw input is empty")
     if len(data) > _MAX_FILE_SIZE:
-        raise FormatError(f"file is too large ({len(data)} bytes); limit is {_MAX_FILE_SIZE}")
-    return Binary("raw", arch, _ARCH_BITS[arch], "little", [Segment(base, 0, len(data))], data)
+        raise FormatError(
+            f"file is too large ({len(data)} bytes); limit is {_MAX_FILE_SIZE}"
+        )
+    return Binary(
+        "raw", arch, _ARCH_BITS[arch], "little", [Segment(base, 0, len(data))], data
+    )

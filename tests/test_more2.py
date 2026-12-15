@@ -48,7 +48,21 @@ def test_load_macho_returns_list(tmp_path):
 
 def test_raw_limit_count(capsys, tmp_path):
     path = write(tmp_path, "code.bin", b"\x5f\xc3" * 20)
-    assert main([str(path), "--raw", "--arch", "x86_64", "--count", "--unique", "--limit", "1"]) == 0
+    assert (
+        main(
+            [
+                str(path),
+                "--raw",
+                "--arch",
+                "x86_64",
+                "--count",
+                "--unique",
+                "--limit",
+                "1",
+            ]
+        )
+        == 0
+    )
     assert capsys.readouterr().out.strip() == "1"
 
 

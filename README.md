@@ -5,7 +5,7 @@
 [![Python 3.9+](https://img.shields.io/badge/python-3.9+-blue.svg)](https://www.python.org/downloads/)
 [![PyPI](https://img.shields.io/badge/pypi-ropfinder-orange.svg)](https://pypi.org/project/ropfinder/)
 
-_Version: 1.5.0_
+_Version: 1.6.0_
 
 > **A fast, static ROP gadget finder for ELF, PE and Mach-O binaries** (x86, x86-64, ARM, ARM64).
 
@@ -53,7 +53,7 @@ This is a **static analysis** tool. It does not attack anything.
 | 📦 **Formats** | ELF 32/64, PE 32/64, Mach-O 32/64 (thin + universal/fat), headerless blobs (`--raw`) |
 | 🖥️ **Architectures** | x86, x86-64, ARM (ARM + Thumb), ARM64 (Capstone 5) |
 | 🎯 **Gadget endings** | `ret`, `retf`, `iret`, `jmp reg`, `call reg`, `jmp`/`call` via register (`jmp qword ptr [rax]`), `syscall`, `sysenter`, `int 0x80`, `svc`/`hvc`/`smc`; ARM `bx`/`blx` + `pop {..., pc}`; ARM64 `ret`/`br`/`blr` |
-| 🔍 **Filters** | regex include/exclude, bad bytes, address range, max depth, no-syscall mode, duplicate removal |
+| 🔍 **Filters** | regex include/exclude, bad bytes, address range, max depth, max gadget bytes, no-syscall mode, pivot filter, duplicate removal |
 | 📤 **Output** | plain text, JSON, CSV — stable, script-friendly |
 | ⚡ **Speed** | 7.2 MB DLL ≈ 5.4 s · 54 KB file ≈ 0.1 s |
 
@@ -101,6 +101,9 @@ ropfinder ./target --badbytes 00
 # Keep only short gadgets
 ropfinder ./target --depth 3
 
+# Keep only gadgets that fit in 8 bytes
+ropfinder ./target --max-bytes 8
+
 # Machine-readable output
 ropfinder ./target --json > gadgets.json
 ropfinder ./target --csv  > gadgets.csv
@@ -114,6 +117,7 @@ ropfinder ./shellcode.bin --raw --arch x86_64 --base 0x400000
 | Option | Meaning |
 | --- | --- |
 | `-d, --depth N` | Longest gadget in instructions (default 6) |
+| `--max-bytes N` | Drop gadgets whose machine code is longer than N bytes |
 | `--only REGEX` | Keep gadgets whose text matches REGEX (case-insensitive) |
 | `--exclude REGEX` | Drop gadgets whose text matches REGEX |
 | `--badbytes BYTES` | Drop gadgets containing these bytes, e.g. `00,0a,0d` |
@@ -178,6 +182,29 @@ Cleanup gadgets such as `add rsp, 8 ; ret` also pass the filter.
 
 ---
 
+## Byte-length filter
+
+`--max-bytes N` keeps only gadgets whose machine code is at most `N` bytes.
+Use it when a payload has a fixed buffer size: `--depth` counts instructions,
+not bytes, so a 2-instruction gadget can still be longer than a 4-instruction
+one.
+
+```sh
+$ python -c "open('/tmp/max.bin','wb').write(bytes.fromhex('c9c35fc34883c408c34889c4c3'))"
+$ ropfinder /tmp/max.bin --raw --arch x86_64 --only "pop rdi|add rsp|leave|mov rsp" --max-bytes 4
+0x0000000000000000 : leave ; ret
+0x0000000000000002 : pop rdi ; ret
+0x0000000000000009 : mov rsp, rax ; ret
+ropfinder: 3 gadgets in raw x86_64
+```
+
+Without `--max-bytes`, the same range also lists the 5-byte `add rsp, 8 ; ret`
+at `0x4` and a 6-byte unaligned run at `0x7`. Values below 1 are rejected with
+exit code 2. The filter runs before `--offset` and `--limit`, combines with the
+other filters, and does not change text, JSON or CSV fields.
+
+---
+
 ## 📂 Supported files
 
 | Format | Bits | Architectures | Notes |
@@ -222,7 +249,8 @@ Measured on Windows 11, Python 3.10, Capstone 5.0.7:
 
 - It lists gadgets. It does **not** build a chain, prove exploitability, or find vulnerabilities.
 - Unaligned gadgets are included on purpose (as in other ROP tools). Some lines are junk no compiler emitted.
-- `--depth` counts instructions only. A 6-instruction gadget may be up to ~90 bytes (15 bytes per x86 instruction max), so no long gadget is dropped for its size.
+- `--depth` counts instructions only. A 6-instruction gadget may be up to ~90 bytes (15 bytes per x86 instruction max), so no long gadget is dropped for its size unless you pass `--max-bytes`.
+- `--max-bytes` counts the exact machine bytes printed in the `bytes` field, including instruction prefixes. Unaligned copies of the same gadget text can have different lengths, so one copy may pass while another does not.
 - No decompiler, debug symbols, or string analysis.
 - Thumb is auto-detected for Mach-O ARM (Thumb-only cores, Thumb entry point); `--thumb` still forces it. Mixed ARM/Thumb in one file is not handled.
 - Speed is linear in code size. A very large binary takes tens of seconds.

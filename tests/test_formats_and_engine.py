@@ -57,6 +57,7 @@ def test_fat_macho_two_slices(capsys, tmp_path):
     path = write(tmp_path, "fat.macho", fat)
     assert main([str(path), "--json"]) == 0
     import json
+
     payload = json.loads(capsys.readouterr().out)
     assert payload["arch"] == "universal"
     assert len(payload["slices"]) == 2
@@ -119,7 +120,7 @@ def test_elf_phdr_only_still_works(capsys, tmp_path):
 def test_pe_bad_signature(capsys, tmp_path):
     blob = bytearray(make_pe(X64))
     lfanew = struct.unpack_from("<I", blob, 0x3C)[0]
-    blob[lfanew:lfanew + 4] = b"PX\x00\x00"
+    blob[lfanew : lfanew + 4] = b"PX\x00\x00"
     path = write(tmp_path, "bad.exe", bytes(blob))
     assert main([str(path)]) == 2
 
