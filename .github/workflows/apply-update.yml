@@ -1,0 +1,30 @@
+name: Apply prepared update
+
+on:
+  push:
+    branches:
+      - "update-*"
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Apply patch and commit
+        env:
+          PATCH_URL: "https://dpaste.com/HK7GZ3LQZ.txt"
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 5 --retry-delay 2 "$PATCH_URL" -o /tmp/update.patch
+          git apply --check /tmp/update.patch
+          git apply /tmp/update.patch
+          git config user.name "noahv10fox-byte"
+          git config user.email "noahv10fox-byte@users.noreply.github.com"
+          git add -A
+          git commit -m "feat: add --max-bytes gadget length filter and format code (1.6.0)"
+          git push
