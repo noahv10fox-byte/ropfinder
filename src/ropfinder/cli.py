@@ -120,6 +120,12 @@ def _build_parser() -> argparse.ArgumentParser:
         help="maximum instructions in one gadget (default: 6)",
     )
     parser.add_argument(
+        "--max-bytes",
+        type=int,
+        metavar="N",
+        help="keep gadgets whose machine code is at most N bytes",
+    )
+    parser.add_argument(
         "--only",
         metavar="REGEX",
         help="keep gadgets whose text matches REGEX (case-insensitive)",
@@ -221,13 +227,15 @@ def _load(args, parser: argparse.ArgumentParser):
     return [make_raw(data, args.arch, base)]
 
 
-def _apply_filters(gadgets, only, exclude, badbytes, address_range, args):
+def _apply_filters(gadgets, only, exclude, badbytes, max_bytes, address_range, args):
     if only:
         gadgets = [g for g in gadgets if only.search(g.text)]
     if exclude:
         gadgets = [g for g in gadgets if not exclude.search(g.text)]
     if badbytes:
         gadgets = [g for g in gadgets if not badbytes.intersection(g.code)]
+    if max_bytes is not None:
+        gadgets = [g for g in gadgets if len(g.code) <= max_bytes]
     if address_range:
         low, high = address_range
         gadgets = [g for g in gadgets if low <= g.vaddr <= high]
@@ -253,6 +261,8 @@ def _main(argv: list[str] | None = None) -> int:
         parser.error("choose one of --json, --csv or --count")
     if args.depth < 1 or args.depth > 64:
         parser.error("--depth must be between 1 and 64")
+    if args.max_bytes is not None and args.max_bytes < 1:
+        parser.error("--max-bytes must be at least 1")
     if args.limit is not None and args.limit < 0:
         parser.error("--limit must not be negative")
     if args.offset < 0:
@@ -292,7 +302,7 @@ def _main(argv: list[str] | None = None) -> int:
         all_gadgets.extend(gadgets)
     all_gadgets.sort(key=lambda gadget: gadget.vaddr)
     all_gadgets = _apply_filters(
-        all_gadgets, only, exclude, badbytes, address_range, args
+        all_gadgets, only, exclude, badbytes, args.max_bytes, address_range, args
     )
     if args.offset:
         all_gadgets = all_gadgets[args.offset :]

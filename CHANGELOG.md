@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.6.0] - 2026-12-15
+
+### Added
+- `--max-bytes N` keeps only gadgets whose machine code is at most `N` bytes.
+  This complements `--depth`, which counts instructions: a gadget can have few
+  instructions and still be long. Values below 1 are rejected. It combines
+  with `--only`, `--exclude`, `--badbytes`, `--range`, `--nosys`, `--pivots`,
+  `--unique`, `--offset`, `--limit`, `--stats`, `--count`, `--json` and `--csv`.
+  Output fields are unchanged.
+- GitHub Actions release workflow for `v*` tags: checks the tag against
+  `pyproject.toml`, builds the wheel and sdist, and uploads both to the release.
+
+### Changed
+- Formatted the repository with `ruff format`, clearing old files that failed
+  `ruff format --check .`.
+
 ## [1.5.0] - 2026-12-15
 
 ### Added

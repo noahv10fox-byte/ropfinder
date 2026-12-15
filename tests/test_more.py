@@ -181,7 +181,10 @@ def test_exclude_invalid_regex(tmp_path):
 
 def test_raw_with_arch_and_base_ok(capsys, tmp_path):
     path = write(tmp_path, "code.bin", X64)
-    assert main([str(path), "--raw", "--arch", "x86_64", "--base", "0x400000", "--count"]) == 0
+    assert (
+        main([str(path), "--raw", "--arch", "x86_64", "--base", "0x400000", "--count"])
+        == 0
+    )
     assert int(capsys.readouterr().out.strip()) > 0
 
 
@@ -250,7 +253,7 @@ def test_pe_section_no_exec_skipped(capsys, tmp_path):
     target = struct.pack("<I", 0x60000020)
     idx = blob.find(target)
     assert idx != -1
-    blob[idx:idx + 4] = struct.pack("<I", 0x00000040)
+    blob[idx : idx + 4] = struct.pack("<I", 0x00000040)
     path = write(tmp_path, "nx.exe", bytes(blob))
     assert main([str(path)]) == 2
     assert "no executable section" in capsys.readouterr().err.lower()
@@ -282,7 +285,9 @@ def test_only_and_exclude_combined(capsys, tmp_path):
 
 
 def test_macho64_address(capsys, tmp_path):
-    path = write(tmp_path, "sample.macho", make_macho(X64, "x86_64", vmaddr=0x100000000))
+    path = write(
+        tmp_path, "sample.macho", make_macho(X64, "x86_64", vmaddr=0x100000000)
+    )
     assert main([str(path), "-q", "--json"]) == 0
     payload = json.loads(capsys.readouterr().out)
     assert payload["gadgets"][0]["vaddr"] == "0x0000000100000000"

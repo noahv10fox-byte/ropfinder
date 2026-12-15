@@ -27,19 +27,104 @@ from .formats import Binary
 
 # Instructions that end a gadget but do not return or branch to a register.
 # The CLI uses the wider set for --nosys.
-SYSCALL_MNEMONICS = frozenset({"syscall", "sysenter", "sysret", "int", "iret", "iretd", "iretq", "svc", "hvc", "smc"})
+SYSCALL_MNEMONICS = frozenset(
+    {
+        "syscall",
+        "sysenter",
+        "sysret",
+        "int",
+        "iret",
+        "iretd",
+        "iretq",
+        "svc",
+        "hvc",
+        "smc",
+    }
+)
 _X86_END_MNEMONICS = SYSCALL_MNEMONICS - {"int"}
 
 # Capstone reports register names in lowercase. A branch needs a general
 # register of native, 32-bit or 16-bit width: 8-bit and rip/eip targets cannot
 # be encoded, so they are not listed.
 _X86_GPRS = frozenset(
-    ["rax", "rbx", "rcx", "rdx", "rsi", "rdi", "rbp", "rsp", "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15", "eax", "ebx", "ecx", "edx", "esi", "edi", "ebp", "esp", "r8d", "r9d", "r10d", "r11d", "r12d", "r13d", "r14d", "r15d", "ax", "bx", "cx", "dx", "si", "di", "bp", "sp", "r8w", "r9w", "r10w", "r11w", "r12w", "r13w", "r14w", "r15w"]
+    [
+        "rax",
+        "rbx",
+        "rcx",
+        "rdx",
+        "rsi",
+        "rdi",
+        "rbp",
+        "rsp",
+        "r8",
+        "r9",
+        "r10",
+        "r11",
+        "r12",
+        "r13",
+        "r14",
+        "r15",
+        "eax",
+        "ebx",
+        "ecx",
+        "edx",
+        "esi",
+        "edi",
+        "ebp",
+        "esp",
+        "r8d",
+        "r9d",
+        "r10d",
+        "r11d",
+        "r12d",
+        "r13d",
+        "r14d",
+        "r15d",
+        "ax",
+        "bx",
+        "cx",
+        "dx",
+        "si",
+        "di",
+        "bp",
+        "sp",
+        "r8w",
+        "r9w",
+        "r10w",
+        "r11w",
+        "r12w",
+        "r13w",
+        "r14w",
+        "r15w",
+    ]
 )
 
 _ARM_REGS = frozenset(
-    {"r0", "r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12",
-     "r13", "r14", "r15", "sp", "lr", "pc", "ip", "fp", "sl", "sb"}
+    {
+        "r0",
+        "r1",
+        "r2",
+        "r3",
+        "r4",
+        "r5",
+        "r6",
+        "r7",
+        "r8",
+        "r9",
+        "r10",
+        "r11",
+        "r12",
+        "r13",
+        "r14",
+        "r15",
+        "sp",
+        "lr",
+        "pc",
+        "ip",
+        "fp",
+        "sl",
+        "sb",
+    }
 )
 
 # 15 is the longest x86 instruction. A run of depth instructions is never longer
@@ -87,7 +172,11 @@ def _x86_is_end(mnemonic: str, operands: str) -> bool:
         # Accept memory-indirect jumps/calls through a register (e.g. jmp qword ptr [rax]).
         # Reject rip-relative targets: the address is fixed, not controllable.
         if "[" in op and "]" in op:
-            return "rip" not in op and "eip" not in op and any(reg in op for reg in _X86_GPRS)
+            return (
+                "rip" not in op
+                and "eip" not in op
+                and any(reg in op for reg in _X86_GPRS)
+            )
         return False
     return False
 
@@ -100,14 +189,30 @@ def _arm_is_end(mnemonic: str, operands: str) -> bool:
     if base.startswith(("bx", "blx")):
         return operands.strip().lower() in _ARM_REGS
     if base.startswith(("pop", "ldm")):
-        return re.search(r"(^|[\s,{])pc([\s,}!]|$)", operands, re.IGNORECASE) is not None
+        return (
+            re.search(r"(^|[\s,{])pc([\s,}!]|$)", operands, re.IGNORECASE) is not None
+        )
     if base.startswith(("ldr", "mov")):
         return operands.split(",")[0].strip().lower() == "pc"
     return False
 
 
 def _arm64_is_end(mnemonic: str, operands: str) -> bool:
-    return mnemonic.split(".")[0] in ("ret", "br", "blr", "braa", "brab", "braaz", "brabz", "retaa", "retab", "eret", "svc", "hvc", "smc")
+    return mnemonic.split(".")[0] in (
+        "ret",
+        "br",
+        "blr",
+        "braa",
+        "brab",
+        "braaz",
+        "brabz",
+        "retaa",
+        "retab",
+        "eret",
+        "svc",
+        "hvc",
+        "smc",
+    )
 
 
 def make_disassembler(spec: ArchSpec) -> Cs:
@@ -121,8 +226,10 @@ def make_disassembler(spec: ArchSpec) -> Cs:
         mode |= CS_MODE_BIG_ENDIAN if spec.endian == "big" else CS_MODE_LITTLE_ENDIAN
         decoder = Cs(CS_ARCH_ARM, mode)
     elif spec.arch == "arm64":
-        decoder = Cs(CS_ARCH_ARM64,
-                     CS_MODE_BIG_ENDIAN if spec.endian == "big" else CS_MODE_LITTLE_ENDIAN)
+        decoder = Cs(
+            CS_ARCH_ARM64,
+            CS_MODE_BIG_ENDIAN if spec.endian == "big" else CS_MODE_LITTLE_ENDIAN,
+        )
     else:
         raise ValueError(f"unknown architecture {spec.arch!r}")
     decoder.detail = False
@@ -130,8 +237,9 @@ def make_disassembler(spec: ArchSpec) -> Cs:
 
 
 def _join(insns) -> str:
-    return " ; ".join((f"{mnemonic} {operands}").strip()
-                      for _, _, mnemonic, operands in insns)
+    return " ; ".join(
+        (f"{mnemonic} {operands}").strip() for _, _, mnemonic, operands in insns
+    )
 
 
 def _iter_x86(code: bytes, base: int, decoder: Cs, depth: int):
@@ -147,7 +255,7 @@ def _iter_x86(code: bytes, base: int, decoder: Cs, depth: int):
     disassemble = decoder.disasm_lite
     for start in range(len(code)):
         run = []
-        for insn in disassemble(code[start:start + limit], base + start, depth):
+        for insn in disassemble(code[start : start + limit], base + start, depth):
             run.append(insn)
             if _x86_is_end(insn[2], insn[3]):
                 stop = insn[0] - base + insn[1]  # offset just past the last instruction
@@ -157,7 +265,7 @@ def _iter_x86(code: bytes, base: int, decoder: Cs, depth: int):
             # Stop when control leaves the block before a usable terminator:
             # conditional jumps, fixed jmp/call and loop instructions are not
             # redirectable endings, so a run must not span them.
-            if (mnemonic.startswith(("j", "loop")) or mnemonic == "call"):
+            if mnemonic.startswith(("j", "loop")) or mnemonic == "call":
                 break
 
 
@@ -168,7 +276,7 @@ def _iter_fixed(code: bytes, base: int, decoder: Cs, depth: int, step: int, is_e
     for start in range(0, len(code) - step + 1, step):
         # A chunk must hold ``depth`` instructions; ARM/Thumb/ARM64 instructions
         # are at most 4 bytes, so size for the worst case instead of step*size.
-        chunk = code[start:start + depth * 4]
+        chunk = code[start : start + depth * 4]
         run = []
         for insn in disassemble(chunk, base + start, depth):
             run.append(insn)
@@ -179,8 +287,9 @@ def _iter_fixed(code: bytes, base: int, decoder: Cs, depth: int, step: int, is_e
             base_mn = insn[2].split(".")[0]
             # Any branch that is not a terminator leaves the block; stop so we
             # do not produce a gadget that spans a redirect.
-            if base_mn.startswith(("cb", "tb")) or (base_mn.startswith("b")
-                    and base_mn not in ("bic", "bfc", "bfi")):
+            if base_mn.startswith(("cb", "tb")) or (
+                base_mn.startswith("b") and base_mn not in ("bic", "bfc", "bfi")
+            ):
                 break
 
 
@@ -198,10 +307,12 @@ def scan(binary: Binary, depth: int = 6, thumb: bool = False) -> list[Gadget]:
             continue
         if segment.offset < 0 or segment.offset + segment.size > len(binary.data):
             continue
-        code = binary.data[segment.offset:segment.offset + segment.size]
+        code = binary.data[segment.offset : segment.offset + segment.size]
         if spec.fixed_width:
             is_end = _arm64_is_end if spec.arch == "arm64" else _arm_is_end
-            gadgets.extend(_iter_fixed(code, segment.vaddr, decoder, depth, spec.step, is_end))
+            gadgets.extend(
+                _iter_fixed(code, segment.vaddr, decoder, depth, spec.step, is_end)
+            )
         else:
             gadgets.extend(_iter_x86(code, segment.vaddr, decoder, depth))
     return gadgets
