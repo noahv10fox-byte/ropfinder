@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ropfinder"
-version = "1.4.0"
+version = "1.5.0"
 description = "Static ROP gadget finder for ELF, PE and Mach-O binaries."
 readme = "README.md"
 requires-python = ">=3.9"
@@ -20,7 +20,7 @@ classifiers = [
 dependencies = ["capstone>=5.0"]
 
 [project.optional-dependencies]
-dev = ["pytest>=7"]
+dev = ["pytest>=7", "pytest-cov>=4", "ruff>=0.6"]
 
 [project.scripts]
 ropfinder = "ropfinder.cli:main"

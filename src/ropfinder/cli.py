@@ -45,6 +45,46 @@ def _parse_badbytes(text: str) -> set[int]:
     return values
 
 
+def _writes_stack_pointer(instruction: str) -> bool:
+    """True when one instruction changes the stack pointer."""
+    text = " ".join(instruction.strip().lower().split())
+    if not text:
+        return False
+    mnemonic, _, operands = text.partition(" ")
+    if mnemonic in ("leave", "enter", "lss", "lgs", "lfs"):
+        return True
+    if mnemonic == "ret" and operands:
+        return True
+    if mnemonic == "pop":
+        return bool(re.search(r"(^|[\s,{])(rsp|esp|sp)([\s,!]|$)", operands))
+    if mnemonic == "xchg":
+        return any(part.strip() in ("rsp", "esp", "sp") for part in operands.split(","))
+    if mnemonic in (
+        "mov",
+        "movabs",
+        "add",
+        "sub",
+        "and",
+        "or",
+        "xor",
+        "lea",
+        "ldr",
+        "ldp",
+        "adr",
+        "adrp",
+    ):
+        dest = operands.split(",", 1)[0].strip()
+        return dest in ("rsp", "esp", "sp")
+    if mnemonic.startswith("ldm"):
+        return bool(re.search(r"(^|[{,\s])(rsp|esp|sp)([},!\s]|$)", operands))
+    return False
+
+
+def _is_pivot(text: str) -> bool:
+    """True when any instruction in a gadget writes the stack pointer."""
+    return any(_writes_stack_pointer(part) for part in text.split(" ; "))
+
+
 def _parse_range(text: str) -> tuple[int, int]:
     text = text.strip()
     # Split on '-' that is a range separator (not a sign and not inside 0x).
@@ -68,37 +108,90 @@ def _build_parser() -> argparse.ArgumentParser:
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("file", help="binary to read")
-    parser.add_argument("-v", "--version", action="version", version="%(prog)s " + __version__)
-    parser.add_argument("-d", "--depth", type=int, default=6, metavar="N",
-                        help="maximum instructions in one gadget (default: 6)")
-    parser.add_argument("--only", metavar="REGEX",
-                        help="keep gadgets whose text matches REGEX (case-insensitive)")
-    parser.add_argument("--exclude", metavar="REGEX",
-                        help="drop gadgets whose text matches REGEX (case-insensitive)")
-    parser.add_argument("--badbytes", metavar="BYTES",
-                        help="drop gadgets that contain these bytes, for example 00,0a,0d")
-    parser.add_argument("--range", dest="address_range", metavar="START-END",
-                        help="keep gadgets in this address range")
-    parser.add_argument("--nosys", action="store_true",
-                        help="drop gadgets that end in a syscall, int or iret family instruction")
-    parser.add_argument("--unique", action="store_true",
-                        help="keep one copy of each distinct gadget text")
-    parser.add_argument("--limit", type=int, metavar="N",
-                        help="print at most N gadgets after filtering")
-    parser.add_argument("--offset", type=int, metavar="N", default=0,
-                        help="skip the first N gadgets after filtering (default: 0)")
-    parser.add_argument("--stats", action="store_true",
-                        help="print a count of gadgets by ending mnemonic on stderr")
+    parser.add_argument(
+        "-v", "--version", action="version", version="%(prog)s " + __version__
+    )
+    parser.add_argument(
+        "-d",
+        "--depth",
+        type=int,
+        default=6,
+        metavar="N",
+        help="maximum instructions in one gadget (default: 6)",
+    )
+    parser.add_argument(
+        "--only",
+        metavar="REGEX",
+        help="keep gadgets whose text matches REGEX (case-insensitive)",
+    )
+    parser.add_argument(
+        "--exclude",
+        metavar="REGEX",
+        help="drop gadgets whose text matches REGEX (case-insensitive)",
+    )
+    parser.add_argument(
+        "--badbytes",
+        metavar="BYTES",
+        help="drop gadgets that contain these bytes, for example 00,0a,0d",
+    )
+    parser.add_argument(
+        "--range",
+        dest="address_range",
+        metavar="START-END",
+        help="keep gadgets in this address range",
+    )
+    parser.add_argument(
+        "--nosys",
+        action="store_true",
+        help="drop gadgets that end in a syscall, int or iret family instruction",
+    )
+    parser.add_argument(
+        "--pivots",
+        action="store_true",
+        help="keep only stack-pivot gadgets (write rsp/esp/sp, leave, ret imm)",
+    )
+    parser.add_argument(
+        "--unique",
+        action="store_true",
+        help="keep one copy of each distinct gadget text",
+    )
+    parser.add_argument(
+        "--limit", type=int, metavar="N", help="print at most N gadgets after filtering"
+    )
+    parser.add_argument(
+        "--offset",
+        type=int,
+        metavar="N",
+        default=0,
+        help="skip the first N gadgets after filtering (default: 0)",
+    )
+    parser.add_argument(
+        "--stats",
+        action="store_true",
+        help="print a count of gadgets by ending mnemonic on stderr",
+    )
     parser.add_argument("--json", action="store_true", help="write JSON")
     parser.add_argument("--csv", action="store_true", help="write CSV")
-    parser.add_argument("--count", action="store_true", help="print only the gadget count")
-    parser.add_argument("-q", "--quiet", action="store_true", help="hide the summary on stderr")
-    parser.add_argument("--raw", action="store_true", help="read a headerless code blob")
-    parser.add_argument("--arch", choices=["x86", "x86_64", "arm", "arm64"],
-                        help="architecture of a --raw blob")
-    parser.add_argument("--base", metavar="ADDR",
-                        help="base address of a --raw blob (default: 0x0)")
-    parser.add_argument("--thumb", action="store_true", help="decode 32-bit ARM as Thumb")
+    parser.add_argument(
+        "--count", action="store_true", help="print only the gadget count"
+    )
+    parser.add_argument(
+        "-q", "--quiet", action="store_true", help="hide the summary on stderr"
+    )
+    parser.add_argument(
+        "--raw", action="store_true", help="read a headerless code blob"
+    )
+    parser.add_argument(
+        "--arch",
+        choices=["x86", "x86_64", "arm", "arm64"],
+        help="architecture of a --raw blob",
+    )
+    parser.add_argument(
+        "--base", metavar="ADDR", help="base address of a --raw blob (default: 0x0)"
+    )
+    parser.add_argument(
+        "--thumb", action="store_true", help="decode 32-bit ARM as Thumb"
+    )
     return parser
 
 
@@ -116,7 +209,9 @@ def _load(args, parser: argparse.ArgumentParser):
             handle.seek(0, 2)
             size = handle.tell()
             if size > _MAX_FILE_SIZE:
-                raise FormatError(f"file is too large ({size} bytes); limit is {_MAX_FILE_SIZE}")
+                raise FormatError(
+                    f"file is too large ({size} bytes); limit is {_MAX_FILE_SIZE}"
+                )
             handle.seek(0)
             data = handle.read()
     except ValueError as exc:
@@ -138,6 +233,8 @@ def _apply_filters(gadgets, only, exclude, badbytes, address_range, args):
         gadgets = [g for g in gadgets if low <= g.vaddr <= high]
     if args.nosys:
         gadgets = [g for g in gadgets if g.last not in SYSCALL_MNEMONICS]
+    if args.pivots:
+        gadgets = [g for g in gadgets if _is_pivot(g.text)]
     if args.unique:
         unique = []
         seen: set[str] = set()
@@ -194,14 +291,17 @@ def _main(argv: list[str] | None = None) -> int:
         slice_counts.append(len(gadgets))
         all_gadgets.extend(gadgets)
     all_gadgets.sort(key=lambda gadget: gadget.vaddr)
-    all_gadgets = _apply_filters(all_gadgets, only, exclude, badbytes, address_range, args)
+    all_gadgets = _apply_filters(
+        all_gadgets, only, exclude, badbytes, address_range, args
+    )
     if args.offset:
-        all_gadgets = all_gadgets[args.offset:]
+        all_gadgets = all_gadgets[args.offset :]
     if args.limit is not None:
-        all_gadgets = all_gadgets[:args.limit]
+        all_gadgets = all_gadgets[: args.limit]
 
     if args.stats:
         from collections import Counter
+
         counts = Counter(g.last for g in all_gadgets)
         summary = ", ".join(f"{k}={v}" for k, v in sorted(counts.items()))
         print(f"ropfinder: stats: {summary}", file=sys.stderr)
@@ -221,7 +321,11 @@ def _main(argv: list[str] | None = None) -> int:
             "bits": primary.bits,
             "count": len(all_gadgets),
             "gadgets": [
-                {"vaddr": f"0x{g.vaddr:0{width}x}", "bytes": g.code.hex(), "gadget": g.text}
+                {
+                    "vaddr": f"0x{g.vaddr:0{width}x}",
+                    "bytes": g.code.hex(),
+                    "gadget": g.text,
+                }
                 for g in all_gadgets
             ],
         }
@@ -237,21 +341,33 @@ def _main(argv: list[str] | None = None) -> int:
         writer = csv.writer(buffer)
         writer.writerow(["vaddr", "bytes", "gadget"])
         for gadget in all_gadgets:
-            writer.writerow([f"0x{gadget.vaddr:0{width}x}", gadget.code.hex(), gadget.text])
+            writer.writerow(
+                [f"0x{gadget.vaddr:0{width}x}", gadget.code.hex(), gadget.text]
+            )
         sys.stdout.write(buffer.getvalue())
         return 0
 
     if all_gadgets:
-        sys.stdout.write("\n".join(
-            f"0x{gadget.vaddr:0{width}x} : {gadget.text}" for gadget in all_gadgets) + "\n")
+        sys.stdout.write(
+            "\n".join(
+                f"0x{gadget.vaddr:0{width}x} : {gadget.text}" for gadget in all_gadgets
+            )
+            + "\n"
+        )
     if not args.quiet:
         if len(binaries) == 1:
-            print(f"ropfinder: {len(all_gadgets)} gadgets in {primary.fmt} {primary.arch}",
-                  file=sys.stderr)
+            print(
+                f"ropfinder: {len(all_gadgets)} gadgets in {primary.fmt} {primary.arch}",
+                file=sys.stderr,
+            )
         else:
-            summary = ", ".join(f"{b.arch}={slice_counts[i]}" for i, b in enumerate(binaries))
-            print(f"ropfinder: {len(all_gadgets)} gadgets in {primary.fmt} universal ({summary})",
-                  file=sys.stderr)
+            summary = ", ".join(
+                f"{b.arch}={slice_counts[i]}" for i, b in enumerate(binaries)
+            )
+            print(
+                f"ropfinder: {len(all_gadgets)} gadgets in {primary.fmt} universal ({summary})",
+                file=sys.stderr,
+            )
     return 0
 
 
