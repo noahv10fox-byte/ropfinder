@@ -5,6 +5,8 @@
 [![Python 3.9+](https://img.shields.io/badge/python-3.9+-blue.svg)](https://www.python.org/downloads/)
 [![PyPI](https://img.shields.io/badge/pypi-ropfinder-orange.svg)](https://pypi.org/project/ropfinder/)
 
+_Version: 1.5.0_
+
 > **A fast, static ROP gadget finder for ELF, PE and Mach-O binaries** (x86, x86-64, ARM, ARM64).
 
 `ropfinder` reads a binary, decodes its executable sections, and prints every short instruction run that ends in a `ret`, a register or memory-indirect branch, or a syscall. These runs are called **gadgets**. Exploit developers and CTF players use them to study a binary and to build ROP chains.
@@ -117,7 +119,11 @@ ropfinder ./shellcode.bin --raw --arch x86_64 --base 0x400000
 | `--badbytes BYTES` | Drop gadgets containing these bytes, e.g. `00,0a,0d` |
 | `--range START-END` | Keep gadgets in this address range, e.g. `0x1000-0x2000` |
 | `--nosys` | Drop gadgets ending in a syscall, int or iret |
+| `--pivots` | Keep only stack-pivot gadgets (write rsp/esp/sp, `leave`, `ret imm`) |
 | `--unique` | Keep one copy of each distinct gadget text |
+| `--limit N` | Print at most N gadgets after filtering |
+| `--offset N` | Skip the first N gadgets after filtering |
+| `--stats` | Print a count of gadgets by ending mnemonic on stderr |
 | `--json` / `--csv` | Write JSON or CSV instead of text |
 | `--count` | Print only the number of gadgets |
 | `-q, --quiet` | Hide the summary on stderr |
@@ -147,6 +153,28 @@ JSON:
   ]
 }
 ```
+
+---
+
+## Stack-pivot filter
+
+`--pivots` keeps only gadgets that change the stack pointer: `leave`, `enter`,
+`ret imm`, and instructions that write `rsp`/`esp`/`sp` (`mov`, `add`, `sub`,
+`xchg`, `pop`, `lea`, `ldr`, ARM `mov sp`, and similar).
+
+```sh
+$ python -c "open('/tmp/piv.bin','wb').write(bytes.fromhex('c9c35fc35cc34883c408c3'))"
+$ ropfinder /tmp/piv.bin --raw --arch x86_64 --pivots
+0x0000000000000000 : leave ; ret
+0x0000000000000004 : pop rsp ; ret
+0x0000000000000006 : add rsp, 8 ; ret
+0x0000000000000007 : add esp, 8 ; ret
+ropfinder: 4 gadgets in raw x86_64
+```
+
+Limits: the filter matches instruction text, not data flow. It finds candidates
+for a stack pivot; it does not prove the new stack pointer is controlled.
+Cleanup gadgets such as `add rsp, 8 ; ret` also pass the filter.
 
 ---
 
